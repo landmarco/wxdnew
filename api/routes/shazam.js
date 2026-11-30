@@ -18,7 +18,13 @@ const postLimiter = rateLimit({
 // faithful dump of the table rather than a hand-picked subset. Listed
 // explicitly (not SELECT *) so adding a column later is a deliberate change
 // here rather than a silent change in the API's response shape.
-const COLUMNS = 'id, created, artist, song, album, label';
+const COLUMNS = 'id, created, artist, song, album, label, source';
+
+// Which recognizer produced a row. The stream-sleuth tool can run shazamio,
+// SongRec, or both; in "both" mode each engine posts its own row for the same
+// capture. A closed set, so a typo in the source is rejected rather than
+// silently polluting the comparison data.
+const ALLOWED_SOURCES = new Set(['shazamio', 'songrec']);
 
 // Rows returned by GET / when no ?limit= is given. Roughly three days of
 // recognitions — plenty for any "what's been on lately" use — while keeping the
@@ -28,7 +34,8 @@ const DEFAULT_LIMIT = 1000;
 // POST /api/shazam
 // Ingest a track recognized on the live stream (from the WXDU iMac recognizer).
 // Shared-secret gated; writes to plmanager.shazamplaying via a narrowly-scoped
-// MySQL user. Adrenalin's playlist entry page reads the 5 most recent rows.
+// MySQL user. Adrenalin's playlist entry page reads the 5 most recent captures
+// and merges the per-engine rows into one button per song.
 router.post('/', postLimiter, async (req, res) => {
   try {
     const secret = process.env.SHAZAM_INGEST_SECRET;
@@ -46,10 +53,21 @@ router.post('/', postLimiter, async (req, res) => {
       return res.status(400).json({ error: 'artist and song are required' });
     }
 
+    // Older recognizers omit `source`; default to shazamio so the ingest path
+    // keeps working during a rolling deploy. A present-but-unknown value is a
+    // bug worth surfacing, not something to guess at.
+    const rawSource = clip(req.body.source).toLowerCase();
+    const source = rawSource || 'shazamio';
+    if (!ALLOWED_SOURCES.has(source)) {
+      return res.status(400).json({
+        error: `source must be one of: ${[...ALLOWED_SOURCES].join(', ')}`,
+      });
+    }
+
     const pool = getShazamPool();
     await pool.query(
-      'INSERT INTO shazamplaying (artist, song, album, label) VALUES (?, ?, ?, ?)',
-      [artist, song, album, label]
+      'INSERT INTO shazamplaying (artist, song, album, label, source) VALUES (?, ?, ?, ?, ?)',
+      [artist, song, album, label, source]
     );
 
     res.status(201).json({ ok: true });

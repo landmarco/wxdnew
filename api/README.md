@@ -298,7 +298,9 @@ The `GET /api/releases/:id/cover` endpoint serves cover images directly from dis
 
 ### Stream Shazam recognition (MySQL `plmanager.shazamplaying`)
 
-The [stream-sleuth](https://github.com/wxdufm/stream-sleuth) tool runs on the WXDU iMac, samples the live stream every ~25 seconds, identifies the track with Shazam, and — **only when the song changes** — POSTs it to `/api/shazam`. The API stores it in `plmanager.shazamplaying`, an append-only log of distinct tracks heard on air. Adrenalin's playlist entry page reads the 5 most recent rows and renders them as one-click suggestions for live DJs.
+The [stream-sleuth](https://github.com/wxdufm/stream-sleuth) tool runs on the WXDU iMac, samples the live stream every ~25 seconds, identifies the track with Shazam, and — **only when the song changes** — POSTs it to `/api/shazam`. The API stores it in `plmanager.shazamplaying`, an append-only log of distinct tracks heard on air. Adrenalin's playlist entry page reads the 5 most recent captures and renders them as one-click suggestions for live DJs.
+
+stream-sleuth can identify with the `shazamio` library, with [SongRec](https://github.com/marin-m/SongRec), or with both on the same capture (for comparing accuracy). Every row records which engine produced it in the `source` column. In `both` mode the same song is written twice, seconds apart, once per engine; the API returns those rows as-is (it is a faithful dump of the log), and Adrenalin collapses them into one button labelled `both`.
 
 ```
 stream-sleuth  ──POST /api/shazam (X-Ingest-Secret)──▶  wxdu API  ──▶  plmanager.shazamplaying
@@ -306,7 +308,7 @@ stream-sleuth  ──POST /api/shazam (X-Ingest-Secret)──▶  wxdu API  ─�
                           GET /api/shazam · /api/shazam/latest  ◀──────────────┘
 ```
 
-Run `api/shazam_table.sql` once to create the table, its index, and the dedicated `wxdu_shazam` MySQL user (`SELECT, INSERT` on that one table — no `UPDATE`/`DELETE`, since the log is append-only). Then add to `.env`:
+Run `api/shazam_table.sql` once to create the table, its indexes, and the dedicated `wxdu_shazam` MySQL user (`SELECT, INSERT` on that one table — no `UPDATE`/`DELETE`, since the log is append-only). The file's `CREATE TABLE` is a no-op on an existing install; a table created before the `source` column needs the commented `ALTER` at the bottom of that file instead. Then add to `.env`:
 
 ```
 SHAZAM_DB_HOST=localhost
@@ -322,7 +324,7 @@ The table is `utf8mb4` even though the surrounding legacy `plmanager` tables are
 
 #### Reading the data
 
-Both read endpoints return **all columns** — `id`, `created`, `artist`, `song`, `album`, `label` — ordered newest first.
+Both read endpoints return **all columns** — `id`, `created`, `artist`, `song`, `album`, `label`, `source` — ordered newest first.
 
 ```
 GET /api/shazam/latest    # single object: the most recent recognized track
@@ -336,9 +338,12 @@ GET /api/shazam           # array: the whole table
   "artist": "Björk",
   "song": "Hunter",
   "album": "Homogenic",
-  "label": "One Little Indian"
+  "label": "One Little Indian",
+  "source": "shazamio"
 }
 ```
+
+`source` is `shazamio` or `songrec`. A POST that omits it defaults to `shazamio` (so older recognizers keep working); a POST with any other value is rejected with `400`. See [stream-sleuth's `docs/songrec.md`](https://github.com/wxdufm/stream-sleuth/blob/main/docs/songrec.md) for the comparison setup.
 
 `/api/shazam/latest` returns `404 {"error":"No tracks recognized yet"}` when the table is empty (same convention as `/api/nowplaying` when off air).
 
