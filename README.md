@@ -21,7 +21,7 @@ Two **Cloudflare Pages** projects build this repo:
 
 Three things that are _not_ Cloudflare Pages, and are easy to mistake for it:
 
-- **`wxdu.org` (the apex)** is nginx on `152.3.0.228`. Duke's DNS supports
+- **`wxdu.org` (the apex)** is nginx on a local machine. Duke's DNS supports
   neither ALIAS nor ANAME, so the zone apex cannot point at Pages. It routes
   three ways instead — live endpoints proxied in place, legacy Drupal paths
   redirected to the archive, everything else sent to `www.wxdu.org`. The config
