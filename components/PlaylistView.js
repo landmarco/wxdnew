@@ -273,8 +273,15 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 					<table className="w-full text-left text-sm">
 						<thead>
 							<tr className="border-b border-neutral-700 text-neutral-400">
-								<th className="pb-2 pr-6 font-normal">Artist</th>
-								<th className="pb-2 pr-6 font-normal">Song</th>
+								{/* Phones get one full-width cell per track (see the row below). */}
+								<th className="pb-2 font-normal md:hidden">
+									<div className="grid grid-cols-2 gap-x-4">
+										<span>Artist</span>
+										<span>Song</span>
+									</div>
+								</th>
+								<th className="hidden pb-2 pr-6 font-normal md:table-cell">Artist</th>
+								<th className="hidden pb-2 pr-6 font-normal md:table-cell">Song</th>
 								<th className="hidden pb-2 pr-6 font-normal md:table-cell">Album</th>
 								<th className="hidden pb-2 pr-6 font-normal lg:table-cell">Label</th>
 								<th className="hidden pb-2 pr-6 font-normal lg:table-cell">Req</th>
@@ -305,7 +312,24 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 											key ? 'cursor-pointer' : ''
 										} ${isShimmering ? 'animate-shimmer' : ''}`}
 									>
-										<td className="relative py-2 pr-6">
+										{/* Phones: the table is too narrow for album/comments columns,
+										    so this single cell stacks them on a second line under the
+										    artist/song pair. Desktop cells below are hidden here. */}
+										<td className="py-2 md:hidden">
+											<div className="grid grid-cols-2 gap-x-4">
+												<span>{t.artist}</span>
+												<span>{t.song}</span>
+											</div>
+											{(t.album || comment) && (
+												// Labelled because, without column headers, a bare second
+												// line doesn't say what it is.
+												<div className="mt-1 space-y-0.5 text-xs">
+													{t.album && <MobileDetail label="Album">{t.album}</MobileDetail>}
+													{comment && <MobileDetail label="Comments">{comment}</MobileDetail>}
+												</div>
+											)}
+										</td>
+										<td className="relative hidden py-2 pr-6 md:table-cell">
 											{playTime && (
 												<span className="pointer-events-none absolute right-full top-1/2 hidden -translate-y-1/2 whitespace-nowrap pr-2 text-xs text-neutral-400 md:block">
 													{playTime}
@@ -313,7 +337,7 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 											)}
 											{t.artist}
 										</td>
-										<td className="py-2 pr-6">{t.song}</td>
+										<td className="hidden py-2 pr-6 md:table-cell">{t.song}</td>
 										<td className="hidden py-2 pr-6 text-neutral-400 md:table-cell">
 											{t.album}
 										</td>
@@ -336,5 +360,18 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 				</div>
 			)}
 		</>
+	)
+}
+
+// One labelled line under a track on phones, e.g. "ALBUM  Blue Train". The
+// small-caps label matches the desktop column header it stands in for.
+function MobileDetail({ label, children }) {
+	return (
+		<div className="text-neutral-300">
+			<span className="mr-1.5 text-[0.65rem] uppercase tracking-wider text-neutral-500">
+				{label}
+			</span>
+			{children}
+		</div>
 	)
 }

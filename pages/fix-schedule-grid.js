@@ -5,8 +5,9 @@
 // a specialty show, and where clicking it on the site goes. Cells that don't
 // link anywhere yet (unpinned specialty [SP] shows, custom [X] names, names that
 // didn't match a DJ) are flagged so a new semester's sheet can be worked through
-// one by one. When you're done it exports a corrected schedule.csv, ready to
-// replace public/uploads/schedule.csv.
+// one by one. Inside the Tina admin, Save writes it straight to
+// content/schedule/schedule.yaml; outside it, it exports a schedule.csv to
+// paste into the admin's "Schedule (raw CSV)" document.
 //
 // The editor reads and writes cells with the same parser the build uses
 // (lib/schedule/cellPin.js), and the preview mirrors what id-lookup.js /
@@ -1233,7 +1234,7 @@ export default function FixScheduleGrid({ headerRow, hourColumn, rawGrid, idGrid
 	}
 
 	// Hands the CSV to the Tina admin around this page, which replaces
-	// public/uploads/schedule.csv in one commit (see tina/scheduleScreen.jsx).
+	// content/schedule/schedule.yaml in one commit (see tina/scheduleScreen.jsx).
 	// The site reads the schedule at build time, so this page keeps showing the
 	// old file until the rebuild that commit triggers. Edits stay in the
 	// browser draft until then, and the draft drops itself once the rebuilt
@@ -1287,9 +1288,8 @@ export default function FixScheduleGrid({ headerRow, hourColumn, rawGrid, idGrid
 						</>
 					) : (
 						<>
-							When you&apos;re done, download the corrected <code>schedule.csv</code> and upload it to
-							replace <code>public/uploads/schedule.csv</code>, or open this editor from{" "}
-							<code>/admin</code> → <strong>Schedule</strong> to save it directly.
+							To save your changes, open this editor from{" "}
+							<code>/admin</code> → <strong>Schedule</strong>.
 						</>
 					)}
 				</p>
@@ -1303,7 +1303,7 @@ export default function FixScheduleGrid({ headerRow, hourColumn, rawGrid, idGrid
 						</li>
 						<li>
 							Edit the slots below, then click <strong>Save to site</strong>. It replaces{" "}
-							<code>public/uploads/schedule.csv</code> in a single commit.
+							the site&apos;s schedule in a single commit.
 						</li>
 						<li>
 							Wait for the site to rebuild (a few minutes). The schedule is read at{" "}
@@ -1313,8 +1313,8 @@ export default function FixScheduleGrid({ headerRow, hourColumn, rawGrid, idGrid
 					</ol>
 					<p className="mt-2 text-xs text-zinc-400">
 						Opened outside the admin, this page can&apos;t save. Use{" "}
-						<strong>Download schedule.csv</strong> and upload the file in the admin&apos;s Media
-						Manager instead, keeping the exact name <code>schedule.csv</code>.
+						<strong>Download schedule.csv</strong>, open the file in a text editor, and paste
+						its contents into <strong>Schedule (raw CSV)</strong> in the admin instead.
 					</p>
 					<p className="mt-2 text-xs text-zinc-400">
 						Edits are kept in this browser until the rebuilt page picks them up (or you reset), so a
@@ -1430,7 +1430,7 @@ export default function FixScheduleGrid({ headerRow, hourColumn, rawGrid, idGrid
 										className="rounded border border-[#e0ff05]/70 bg-[#e0ff05]/10 px-4 py-2 text-sm font-semibold text-[#e0ff05] transition-colors hover:bg-[#e0ff05]/20 disabled:cursor-not-allowed disabled:opacity-40"
 										title={
 											unresolved.length === 0
-												? "Replace public/uploads/schedule.csv with this grid"
+												? "Replace the site's schedule with this grid"
 												: "You can save now, but some slots still don't link anywhere"
 										}
 									>
@@ -1450,7 +1450,8 @@ export default function FixScheduleGrid({ headerRow, hourColumn, rawGrid, idGrid
 						{save.status === "error" && (
 							<p className="mt-4 rounded border border-red-500/60 bg-red-500/10 p-3 text-sm text-red-300">
 								Couldn&apos;t save: {save.error} Your edits are still here; try again, or use{" "}
-								<strong>Download schedule.csv</strong> and upload it in the Media Manager.
+								<strong>Download schedule.csv</strong> and paste it into{" "}
+								<strong>Schedule (raw CSV)</strong> in the admin.
 							</p>
 						)}
 

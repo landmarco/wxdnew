@@ -1,22 +1,28 @@
 // "Schedule" entry in the Tina admin sidebar (under Site).
 //
 // Shows the /fix-schedule-grid editor in a frame and gives it a Save button
-// that writes public/uploads/schedule.csv directly. That means editors don't
-// download the CSV and re-upload it by hand. This is also how editors find
-// the grid at all: it's deliberately not linked from the public site (and is
-// disallowed in robots.txt), so the admin sidebar is the way in.
+// that writes content/schedule/schedule.yaml directly. That means editors
+// don't download the CSV and re-upload it by hand. This is also how editors
+// find the grid at all: it's deliberately not linked from the public site (and
+// is disallowed in robots.txt), so the admin sidebar is the way in.
 //
-// Saving goes through cms.media.persist, the same call the Media Manager makes
-// for an upload, so it's one commit by the logged-in editor. Uploading to an
-// existing path replaces that file. Tina's media store wrapper in
-// shrinkUploads.js passes non-images straight through, so the CSV isn't
-// touched on the way.
+// Saving is an updateDocument mutation on the `schedule` collection, the same
+// request a page form makes on save, so it's one commit by the logged-in
+// editor that replaces the file. (It used to upload a CSV through the media
+// store, but TinaCloud refuses uploads over an existing file. See
+// tina/collections/schedule.js.)
 //
 // See lib/schedule/scheduleBridge.js for the message protocol.
 
 import React, {useCallback, useEffect, useRef} from 'react'
 import {useCMS} from 'tinacms'
-import {BRIDGE, EMBED_PATH, SCHEDULE_FILE} from '../lib/schedule/scheduleBridge.js'
+import {BRIDGE, EMBED_PATH, SCHEDULE_COLLECTION, SCHEDULE_DOC} from '../lib/schedule/scheduleBridge.js'
+
+const SAVE_SCHEDULE = `mutation SaveSchedule($relativePath: String!, $params: DocumentUpdateMutation!) {
+	updateDocument(collection: "${SCHEDULE_COLLECTION}", relativePath: $relativePath, params: $params) {
+		__typename
+	}
+}`
 
 function ScheduleIcon(props) {
 	return (
@@ -53,14 +59,14 @@ function ScheduleScreen() {
 				if (typeof msg.csv !== 'string' || !msg.csv.trim()) {
 					throw new Error('The schedule was empty, so nothing was saved.')
 				}
-				const file = new File([msg.csv], SCHEDULE_FILE, {type: 'text/csv'})
-				// directory '' is the media root, i.e. public/uploads
-				const saved = await cms.media.persist([{directory: '', file}])
-				// persist resolves to [] when the upload didn't happen (signed out,
-				// or a branch prompt was cancelled), so an empty result isn't a save
-				if (!Array.isArray(saved) || saved.length === 0) {
-					throw new Error('Tina didn’t save the file. Check you’re still logged in and try again.')
-				}
+				// request() throws on HTTP and GraphQL errors (and on an expired
+				// login, which also prompts Tina's sign-in), so returning is a save
+				await cms.api.tina.request(SAVE_SCHEDULE, {
+					variables: {
+						relativePath: SCHEDULE_DOC,
+						params: {[SCHEDULE_COLLECTION]: {csv: msg.csv}},
+					},
+				})
 				send({type: BRIDGE.saved, id: msg.id, ok: true})
 			} catch (err) {
 				send({type: BRIDGE.saved, id: msg.id, ok: false, error: String(err?.message || err)})

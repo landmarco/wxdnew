@@ -4,6 +4,35 @@
 
 <a href="https://wxdu.org/" target="_blank"> Visit live site</a>
 
+## Updating the DJ schedule
+
+The weekly schedule is CSV text stored in a Tina document,
+`content/schedule/schedule.yaml`. It's read at build time, so changes appear
+after the next deploy (a few minutes). Three ways to edit it:
+
+1. **Schedule screen (recommended).** Log in at `/admin` → ☰ → **Schedule**.
+   Edit slots in the grid and click **Save to site**. That's one commit that
+   replaces the file.
+2. **Raw CSV in the admin.** `/admin` → **Schedule (raw CSV)**. Paste in a whole
+   CSV, for example a new semester's sheet exported from a spreadsheet, and
+   save.
+3. **Edit the file in git.** Every CSV line sits under `csv: |`, indented two
+   spaces with no tabs:
+
+   ```yaml
+   csv: |
+     fall26,monday,tuesday,...
+     12 am–1 am,[X] Matty T | 934,...
+   ```
+
+   To paste in a full CSV, indent it first, e.g.
+   `sed 's/^/  /' schedule.csv`. A row that loses its indentation fails the
+   build with `SCHEDULE_PARSE_BAD_YAML`. The live site keeps the last good
+   deploy until that's fixed.
+
+The cell syntax (`[X]`, `[SP]`, `| id` pins) is explained on the Schedule screen
+under "How schedule.csv entries are read".
+
 ## Deployment
 
 `npm run build` runs TinaCMS, then `next build && next export`, then

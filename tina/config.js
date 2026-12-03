@@ -6,7 +6,7 @@ import {defineConfig, defineSchema} from 'tinacms'
 import './shrinkUploads.js'
 
 // Adds the "Schedule" screen to the admin sidebar: the /fix-schedule-grid
-// editor with a Save button that writes public/uploads/schedule.csv.
+// editor with a Save button that writes content/schedule/schedule.yaml.
 import {scheduleScreenPlugin, announceScheduleScreen} from './scheduleScreen.jsx'
 
 import collectionPage from './collections/page.js'
@@ -14,6 +14,7 @@ import collectionBlog from './collections/blog.js'
 import collectionArchive from './collections/archive.js'
 import collectionCategory from './collections/category.js'
 import collectionContacts from './collections/contacts.js'
+import collectionSchedule from './collections/schedule.js'
 
 const schema = defineSchema({
 	collections: [
@@ -22,6 +23,7 @@ const schema = defineSchema({
 		collectionArchive,
 		collectionCategory,
 		collectionContacts,
+		collectionSchedule,
 	],
 })
 
