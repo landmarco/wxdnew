@@ -60,6 +60,10 @@ function decodeComments(raw) {
 	return null
 }
 
+// Columns of the stacked (below-lg) playlist row and its header, which must
+// match so the header lines up: 2 on phones, 3 from sm, 4 from md.
+const STACKED_GRID = 'grid grid-cols-2 gap-x-4 sm:grid-cols-3 md:grid-cols-4'
+
 const albumKey = (t) => (t?.artist && t?.album ? `${t.artist}|${t.album}` : null)
 
 // The fixed NavPlayer bar overlaps the top of the page; treat content beneath it
@@ -273,19 +277,21 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 					<table className="w-full text-left text-sm">
 						<thead>
 							<tr className="border-b border-neutral-700 text-neutral-400">
-								{/* Phones get one full-width cell per track (see the row below). */}
-								<th className="pb-2 font-normal md:hidden">
-									<div className="grid grid-cols-2 gap-x-4">
+								{/* Below lg, one full-width cell per track (see the row below). */}
+								<th className="pb-2 font-normal lg:hidden">
+									<div className={STACKED_GRID}>
 										<span>Artist</span>
 										<span>Song</span>
+										<span className="hidden sm:block">Album</span>
+										<span className="hidden md:block">Label</span>
 									</div>
 								</th>
-								<th className="hidden pb-2 pr-6 font-normal md:table-cell">Artist</th>
-								<th className="hidden pb-2 pr-6 font-normal md:table-cell">Song</th>
-								<th className="hidden pb-2 pr-6 font-normal md:table-cell">Album</th>
+								<th className="hidden pb-2 pr-6 font-normal lg:table-cell">Artist</th>
+								<th className="hidden pb-2 pr-6 font-normal lg:table-cell">Song</th>
+								<th className="hidden pb-2 pr-6 font-normal lg:table-cell">Album</th>
 								<th className="hidden pb-2 pr-6 font-normal lg:table-cell">Label</th>
 								{hasComments && (
-									<th className="hidden pb-2 font-normal md:table-cell">Comments</th>
+									<th className="hidden pb-2 font-normal lg:table-cell">Comments</th>
 								)}
 							</tr>
 						</thead>
@@ -311,40 +317,41 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 											key ? 'cursor-pointer' : ''
 										} ${isShimmering ? 'animate-shimmer' : ''}`}
 									>
-										{/* Phones: the table is too narrow for album/comments columns,
-										    so this single cell stacks them on a second line under the
-										    artist/song pair. Desktop cells below are hidden here. */}
-										<td className="py-2 md:hidden">
-											<div className="grid grid-cols-2 gap-x-4">
+										{/* Below lg the table is too narrow for a comments column, so
+										    this single cell puts comments on a second line under the
+										    track, with the other fields as columns above it: artist/song
+										    on phones upright, + album from sm (640px, most phones
+										    sideways), + label from md (768px). The separate cells
+										    below take over from lg. */}
+										<td className="relative py-2 lg:hidden">
+											{playTime && <PlayTime className="top-2 leading-5">{playTime}</PlayTime>}
+											<div className={STACKED_GRID}>
 												<span>{t.artist}</span>
 												<span>{t.song}</span>
+												<span className="hidden text-neutral-400 sm:block">{t.album}</span>
+												<span className="hidden text-neutral-400 md:block">{t.label}</span>
 											</div>
-											{(t.album || comment) && (
+											{comment && (
 												// Labelled because, without column headers, a bare second
 												// line doesn't say what it is.
-												<div className="mt-1 space-y-0.5 text-xs">
-													{t.album && <MobileDetail label="Album">{t.album}</MobileDetail>}
-													{comment && <MobileDetail label="Comments">{comment}</MobileDetail>}
+												<div className="mt-1 text-xs">
+													<MobileDetail label="Comments">{comment}</MobileDetail>
 												</div>
 											)}
 										</td>
-										<td className="relative hidden py-2 pr-6 md:table-cell">
-											{playTime && (
-												<span className="pointer-events-none absolute right-full top-1/2 hidden -translate-y-1/2 whitespace-nowrap pr-2 text-xs text-neutral-400 md:block">
-													{playTime}
-												</span>
-											)}
+										<td className="relative hidden py-2 pr-6 lg:table-cell">
+											{playTime && <PlayTime className="top-1/2 -translate-y-1/2">{playTime}</PlayTime>}
 											{t.artist}
 										</td>
-										<td className="hidden py-2 pr-6 md:table-cell">{t.song}</td>
-										<td className="hidden py-2 pr-6 text-neutral-400 md:table-cell">
+										<td className="hidden py-2 pr-6 lg:table-cell">{t.song}</td>
+										<td className="hidden py-2 pr-6 text-neutral-400 lg:table-cell">
 											{t.album}
 										</td>
 										<td className="hidden py-2 pr-6 text-neutral-400 lg:table-cell">
 											{t.label}
 										</td>
 										{hasComments && (
-											<td className="hidden py-2 text-neutral-400 md:table-cell">
+											<td className="hidden py-2 text-neutral-400 lg:table-cell">
 												{comment}
 											</td>
 										)}
@@ -359,7 +366,7 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 	)
 }
 
-// One labelled line under a track on phones, e.g. "ALBUM  Blue Train". The
+// One labelled line under a track on phones, e.g. "COMMENTS  from the 1969 session". The
 // small-caps label matches the desktop column header it stands in for.
 function MobileDetail({ label, children }) {
 	return (
@@ -369,5 +376,18 @@ function MobileDetail({ label, children }) {
 			</span>
 			{children}
 		</div>
+	)
+}
+
+// A first/last track's play time, hung in the page gutter left of the table
+// (see the wrapper's negative margin). Only from md: below that the gutter is
+// too narrow. `className` sets the vertical placement for the cell it's in.
+function PlayTime({ className, children }) {
+	return (
+		<span
+			className={`pointer-events-none absolute right-full hidden whitespace-nowrap pr-2 text-xs text-neutral-400 md:block ${className}`}
+		>
+			{children}
+		</span>
 	)
 }
