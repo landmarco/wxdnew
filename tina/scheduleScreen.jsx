@@ -24,6 +24,14 @@ const SAVE_SCHEDULE = `mutation SaveSchedule($relativePath: String!, $params: Do
 	}
 }`
 
+// The grid exports CRLF CSV (what spreadsheets expect from a download), but
+// YAML can't hold a carriage return in a `|` block, so js-yaml would fall back
+// to one giant double-quoted line and every save would diff as a single
+// line. LF plus one trailing newline keeps it a block, one row per line.
+function toYamlFriendlyCsv(csv) {
+	return csv.replace(/\r\n?/g, '\n').replace(/\n*$/, '\n')
+}
+
 function ScheduleIcon(props) {
 	return (
 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
@@ -64,7 +72,7 @@ function ScheduleScreen() {
 				await cms.api.tina.request(SAVE_SCHEDULE, {
 					variables: {
 						relativePath: SCHEDULE_DOC,
-						params: {[SCHEDULE_COLLECTION]: {csv: msg.csv}},
+						params: {[SCHEDULE_COLLECTION]: {csv: toYamlFriendlyCsv(msg.csv)}},
 					},
 				})
 				send({type: BRIDGE.saved, id: msg.id, ok: true})

@@ -1483,7 +1483,7 @@ export default function FixScheduleGrid({ headerRow, hourColumn, rawGrid, idGrid
 							<span><span className="text-white">Name</span> DJ show</span>
 							<span><span className="text-sky-200">Name</span> custom name [X]</span>
 							<span><span className="text-[#e0ff05]">Name</span> specialty [SP]</span>
-							<span><span className="text-zinc-600">auto</span> empty (auto-DJ)</span>
+							<span><span className="text-zinc-600">otto</span> empty (auto-DJ)</span>
 							<span><span className="text-red-400">⚠</span> doesn&apos;t link anywhere</span>
 							<span><span className="text-sky-300">⌕</span> links to a search</span>
 							<span><span className="inline-block h-2.5 w-1 bg-[#e0ff05] align-middle" /> changed</span>
@@ -1541,7 +1541,7 @@ export default function FixScheduleGrid({ headerRow, hourColumn, rawGrid, idGrid
 															} ${edited ? "border-l-4 border-[#e0ff05]" : ""}`}
 														>
 															<span className={`min-w-0 flex-1 break-words leading-tight ${colour} ${continues ? "opacity-40" : ""}`}>
-																{cellInfo.kind === "empty" ? "auto" : cellInfo.display}
+																{cellInfo.kind === "empty" ? "otto" : cellInfo.display}
 															</span>
 															{!continues && cell && !cellInfo.resolved && <span className="text-red-400">⚠</span>}
 															{!continues && cellInfo.terms.length > 0 && <span className="text-sky-300">⌕</span>}

@@ -284,7 +284,6 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 								<th className="hidden pb-2 pr-6 font-normal md:table-cell">Song</th>
 								<th className="hidden pb-2 pr-6 font-normal md:table-cell">Album</th>
 								<th className="hidden pb-2 pr-6 font-normal lg:table-cell">Label</th>
-								<th className="hidden pb-2 pr-6 font-normal lg:table-cell">Req</th>
 								{hasComments && (
 									<th className="hidden pb-2 font-normal md:table-cell">Comments</th>
 								)}
@@ -343,9 +342,6 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 										</td>
 										<td className="hidden py-2 pr-6 text-neutral-400 lg:table-cell">
 											{t.label}
-										</td>
-										<td className="hidden py-2 pr-6 text-neutral-500 lg:table-cell">
-											{t.request ? 'R' : ''}
 										</td>
 										{hasComments && (
 											<td className="hidden py-2 text-neutral-400 md:table-cell">
