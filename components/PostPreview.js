@@ -4,8 +4,8 @@ import {AiFillTag} from 'react-icons/ai'
 
 // Fallback cover for blog posts that don't have their own image (or whose image
 // fails to load), so image-optional posts render a friendly baby goat instead of
-// a broken-image placeholder.
-const PLACEHOLDER_COVER = '/uploads/baby_goat.webp'
+// a broken-image placeholder. Also used by the full post page (pages/blog/[slug].js).
+export const PLACEHOLDER_COVER = '/uploads/baby_goat.webp'
 
 // Formats individual blog post previews in /blog
 const PostPreview = (props) => {

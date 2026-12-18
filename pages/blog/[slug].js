@@ -4,6 +4,7 @@ import {TinaMarkdown} from 'tinacms/dist/rich-text'
 import Link from 'next/link'
 import BlogLayout from '../../components/BlogLayout'
 import {markdownComponents} from '../../components/markdownComponents'
+import {PLACEHOLDER_COVER} from '../../components/PostPreview'
 
 // const components = {
 // 	// google drive embedded iframe mp3
@@ -52,7 +53,11 @@ const PostPage = (props) => {
 				<h3 className="mb-3"> By {data.blog.author}</h3>
 				<p className="italic lg:w-3/6 xl:w-3/5 text-lg my-9">{data.blog.description}</p>
 					<img
-						src={data.blog.cover}
+						src={data.blog.cover || PLACEHOLDER_COVER}
+						onError={(e) => {
+							e.currentTarget.onerror = null
+							e.currentTarget.src = PLACEHOLDER_COVER
+						}}
 						alt="Blog post cover photo generic"
 						width="650px"
 						className="my-8 max-h-[40rem] object-cover mb-20"
