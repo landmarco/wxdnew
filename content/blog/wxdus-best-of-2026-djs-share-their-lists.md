@@ -1,6 +1,7 @@
 ---
 title: 'WXDU''s Best of 2026: DJs Share Their Lists'
 author: Gavin Yamey
+published: 2026-12-18T05:00:00.000Z
 ---
 
 WXDU closes out 2026 with a look at the individual "Best of" lists from our DJs.  Each week, these DJs & Genre Directors work hard to review and prepare the dozens of albums that we add to our playlist every Sunday. It was a great year for music!

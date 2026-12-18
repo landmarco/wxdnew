@@ -19,6 +19,13 @@ export default {
 			},
 		},
 	},
+	// Every listing (home page, /blog, category pages) sorts by `published`,
+	// and Tina's sorted queries silently drop documents missing the sort
+	// field, so a post saved without a date never shows up anywhere. Prefill
+	// it on new posts and make it required so it can't be cleared.
+	defaultItem: () => ({
+		published: new Date().toISOString(),
+	}),
 	fields: [
 		{
 			type: 'string',
@@ -56,6 +63,7 @@ export default {
 			type: 'datetime',
 			label: 'Published',
 			name: 'published',
+			required: true,
 		},
 		{
 			type: 'string',
