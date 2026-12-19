@@ -38,8 +38,7 @@ under "How schedule.csv entries are read".
 `npm run build` runs TinaCMS, then `next build && next export`, then
 `scripts/generate-sitemap.js`. The result is a fully static `out/` directory —
 there is no Next.js server at runtime, which is why `images: { unoptimized: true }`
-is set and why image sizing has to happen before assets are committed
-(see [CLAUDE.md](CLAUDE.md)).
+is set and why image sizing has to happen before assets are committed.
 
 Two **Cloudflare Pages** projects build this repo:
 
@@ -71,12 +70,6 @@ where Pages expects them:
 - `public/_routes.json` — keeps the Function off asset requests.
 - `functions/` — deployed from the repo root, not from `public/`.
 
-### Not GitHub Pages
-
-The site used to deploy there. The root `CNAME` file that pinned the custom
-domain has been removed; the one remaining leftover is `actions/configure-pages`
-in `.github/workflows/pr-open.yml`, which is inert because that workflow only
-builds pull requests — it does not deploy anything.
 
 ### Testing Functions locally
 
