@@ -6,10 +6,10 @@ const { ObjectId } = require('mongodb');
 let sharp;
 try { sharp = require('sharp'); } catch { sharp = null; }
 const { getMongo } = require('../db');
+const { coverUrl: releaseCoverUrl, resolveCover } = require('../covers');
 
 const router = Router();
 
-const MEDIA_BASE = '/mnt/md1/music-database/public/media';
 const COVER_CACHE_DIR = '/tmp/wxdu-covers';
 
 const SIZES = {
@@ -45,15 +45,6 @@ const DOWNLOADS_PROJECTION = {
   'tracks.itunes_unique_id': 0,
 };
 
-function pickCoverFile(nonaudio) {
-  if (!Array.isArray(nonaudio)) return null;
-  const jpgs = nonaudio.filter((f) => /\.jpe?g$/i.test(f));
-  const namedCover = jpgs.find((f) => /cover/i.test(f) && f !== 'embeddedcover.jpg');
-  if (namedCover) return namedCover;
-  if (jpgs.includes('embeddedcover.jpg')) return 'embeddedcover.jpg';
-  return jpgs[0] ?? null;
-}
-
 // GET /api/releases?limit=20&offset=0&artist=X&title=Y
 router.get('/', async (req, res) => {
   try {
@@ -81,15 +72,14 @@ router.get('/', async (req, res) => {
     if (downloadsIds.length) {
       const docs = await db
         .collection('downloads')
-        .find({ _id: { $in: downloadsIds } }, { projection: { nonaudio: 1 } })
+        .find({ _id: { $in: downloadsIds } }, { projection: { nonaudio: 1, dirname: 1 } })
         .toArray();
       for (const d of docs) downloadsMap[d._id.toString()] = d;
     }
 
     const result = releases.map((r) => {
       const d = r.downloads_db_id ? downloadsMap[r.downloads_db_id] : null;
-      const hasCover = d ? pickCoverFile(d.nonaudio) !== null : false;
-      return { ...r, cover_url: hasCover ? `/api/releases/${r._id}/cover` : null };
+      return { ...r, cover_url: releaseCoverUrl(r, d) };
     });
 
     res.set('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
@@ -131,8 +121,7 @@ router.get('/:id', async (req, res) => {
 
     const result = releases.map(release => {
       const downloads = release.downloads_db_id ? (downloadsMap[release.downloads_db_id] ?? null) : null;
-      const coverFile = downloads ? pickCoverFile(downloads.nonaudio) : null;
-      return { ...release, cover_url: coverFile ? `/api/releases/${release._id}/cover` : null, downloads };
+      return { ...release, cover_url: releaseCoverUrl(release, downloads), downloads };
     });
 
     res.set('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
@@ -152,25 +141,25 @@ router.get('/:id/cover', async (req, res) => {
 
     const release = await db
       .collection('releases')
-      .findOne({ _id: id }, { projection: { downloads_db_id: 1 } });
-    if (!release?.downloads_db_id) return res.status(404).json({ error: 'Not found' });
+      .findOne({ _id: id }, { projection: { downloads_db_id: 1, cover: 1 } });
+    if (!release) return res.status(404).json({ error: 'Not found' });
 
-    const downloads = await db
-      .collection('downloads')
-      .findOne({ _id: new ObjectId(release.downloads_db_id) }, { projection: { nonaudio: 1, dirname: 1 } });
-    if (!downloads?.dirname) return res.status(404).json({ error: 'Not found' });
+    let downloads = null;
+    if (release.downloads_db_id) {
+      downloads = await db
+        .collection('downloads')
+        .findOne({ _id: new ObjectId(release.downloads_db_id) }, { projection: { nonaudio: 1, dirname: 1 } });
+    }
 
-    const coverFile = pickCoverFile(downloads.nonaudio);
-    if (!coverFile) return res.status(404).json({ error: 'No cover art' });
-
-    // path.basename prevents directory traversal via filenames in the nonaudio array
-    const safeFile = path.basename(coverFile);
-    const fullPath = path.join(MEDIA_BASE, downloads.dirname, safeFile);
+    // Upload art first, then the downloaded Discogs cover (see ../covers.js)
+    const cover = resolveCover(release, downloads);
+    if (!cover) return res.status(404).json({ error: 'No cover art' });
+    const fullPath = path.join(cover.dir, cover.file);
 
     const size = SIZES[req.query.size];
     // Serve original if no size param, or if sharp isn't installed
     if (!size || !sharp) {
-      return res.sendFile(safeFile, { root: path.join(MEDIA_BASE, downloads.dirname) }, (err) => {
+      return res.sendFile(cover.file, { root: cover.dir }, (err) => {
         if (err && !res.headersSent) {
           console.error(`cover sendFile failed — path: ${fullPath}`, err.message);
           res.status(404).json({ error: 'Cover art not found on disk' });
@@ -179,7 +168,7 @@ router.get('/:id/cover', async (req, res) => {
     }
 
     // Resized — check disk cache first
-    const cacheKey = `${downloads.dirname}-${req.query.size}.jpg`;
+    const cacheKey = `${cover.cacheKey}-${req.query.size}.jpg`;
     const cachePath = path.join(COVER_CACHE_DIR, cacheKey);
 
     if (fs.existsSync(cachePath)) {

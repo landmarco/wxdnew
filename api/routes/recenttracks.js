@@ -1,20 +1,12 @@
 const { Router } = require('express');
 const { ObjectId } = require('mongodb');
 const { getPool, getMongo } = require('../db');
+const { coverUrl: releaseCoverUrl } = require('../covers');
 
 const router = Router();
 
 function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function pickCoverFile(nonaudio) {
-  if (!Array.isArray(nonaudio)) return null;
-  const jpgs = nonaudio.filter((f) => /\.jpe?g$/i.test(f));
-  const namedCover = jpgs.find((f) => /cover/i.test(f) && f !== 'embeddedcover.jpg');
-  if (namedCover) return namedCover;
-  if (jpgs.includes('embeddedcover.jpg')) return 'embeddedcover.jpg';
-  return jpgs[0] ?? null;
 }
 
 // GET /api/recenttracks?limit=10
@@ -57,7 +49,7 @@ router.get('/', async (req, res) => {
       .collection('releases')
       .find(
         { $or: orClauses },
-        { projection: { _id: 1, artist: 1, title: 1, downloads_db_id: 1 } }
+        { projection: { _id: 1, artist: 1, title: 1, downloads_db_id: 1, cover: 1 } }
       )
       .toArray();
 
@@ -80,13 +72,11 @@ router.get('/', async (req, res) => {
     for (const release of releases) {
       const artistKey = release.artist.toLowerCase();
       const downloads = release.downloads_db_id ? downloadsMap[release.downloads_db_id] : null;
-      if (!downloads) continue;
-      const coverFile = pickCoverFile(downloads.nonaudio);
-      if (!coverFile) continue;
-      const coverUrl = `/api/releases/${release._id}/cover`;
+      const url = releaseCoverUrl(release, downloads);
+      if (!url) continue;
       // Prefer a release whose title matches the track album; otherwise keep first found
       if (!coverByArtist[artistKey]) {
-        coverByArtist[artistKey] = { coverUrl, title: release.title };
+        coverByArtist[artistKey] = { coverUrl: url, title: release.title };
       }
     }
 
@@ -105,9 +95,8 @@ router.get('/', async (req, res) => {
         );
         if (albumMatch) {
           const d = albumMatch.downloads_db_id ? downloadsMap[albumMatch.downloads_db_id] : null;
-          if (d && pickCoverFile(d.nonaudio)) {
-            coverUrl = `/api/releases/${albumMatch._id}/cover`;
-          }
+          const albumUrl = releaseCoverUrl(albumMatch, d);
+          if (albumUrl) coverUrl = albumUrl;
         }
       }
 
