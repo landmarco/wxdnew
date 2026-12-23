@@ -47,7 +47,7 @@ export default function LastPlayed({currentPlaylist = {}}) {
 								artist={item.artist}
 								album={item.album}
 								songStart={item.songstart}
-								cover={item.cover_url ? `${getApiBase()}${item.cover_url}` : null}
+								cover={item.cover_url ? `${getApiBase()}${item.cover_url}?size=small` : null}
 							/>
 						))
 					) : (

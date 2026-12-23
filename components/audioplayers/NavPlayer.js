@@ -71,13 +71,13 @@ const NavPlayer = () => {
             return;
         }
         let cancelled = false;
-        getCovers(nowPlaying.artist, null, nowPlaying.album).then((url) => {
+        getCovers(nowPlaying.artist, nowPlaying.song || null, nowPlaying.album, "medium").then((url) => {
             if (!cancelled) setNowPlayingCover(url || null);
         });
         return () => {
             cancelled = true;
         };
-    }, [nowPlaying.artist, nowPlaying.album]);
+    }, [nowPlaying.artist, nowPlaying.song, nowPlaying.album]);
 
     // Publish now-playing metadata to the OS (lock screen, Android Auto, etc.).
     // Artwork is the track's real cover when enabled and found, otherwise the
