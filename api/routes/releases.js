@@ -7,6 +7,7 @@ let sharp;
 try { sharp = require('sharp'); } catch { sharp = null; }
 const { getMongo } = require('../db');
 const { coverUrl: releaseCoverUrl, resolveCover } = require('../covers');
+const { findRelease } = require('../coverMatch');
 
 const router = Router();
 
@@ -53,8 +54,11 @@ router.get('/', async (req, res) => {
     const offset = parseInt(req.query.offset) || 0;
 
     const filter = {};
-    if (req.query.artist) filter.artist = { $regex: req.query.artist.trim(), $options: 'i' };
-    if (req.query.title) filter.title = { $regex: req.query.title.trim(), $options: 'i' };
+    // plain-text search: escape regex characters, so "(" or "+" in a title
+    // doesn't make the query fail
+    const escape = (s) => String(s).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (req.query.artist) filter.artist = { $regex: escape(req.query.artist), $options: 'i' };
+    if (req.query.title) filter.title = { $regex: escape(req.query.title), $options: 'i' };
 
     const releases = await db
       .collection('releases')
@@ -86,6 +90,29 @@ router.get('/', async (req, res) => {
     res.json(result);
   } catch (err) {
     console.error('releases GET error', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/releases/cover-match?artist=X&album=Y&song=Z
+// The library release a playlist entry refers to, for its cover art (see
+// ../coverMatch.js): { release_id, artist, title, cover_url, score }, or
+// null when no release is a clear match. song is optional but helps with
+// compilations. Must stay above /:id.
+router.get('/cover-match', async (req, res) => {
+  try {
+    const entry = {
+      artist: String(req.query.artist || '').slice(0, 300),
+      album: String(req.query.album || '').slice(0, 300),
+      song: String(req.query.song || '').slice(0, 300),
+    };
+    if (!entry.artist || !entry.album) return res.status(400).json({ error: 'artist and album are required' });
+    const db = await getMongo();
+    const match = await findRelease(db, entry);
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.json(match);
+  } catch (err) {
+    console.error('releases/cover-match GET error', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -157,9 +184,13 @@ router.get('/:id/cover', async (req, res) => {
     const fullPath = path.join(cover.dir, cover.file);
 
     const size = SIZES[req.query.size];
+    // Covers rarely change: let browsers keep them for a day instead of
+    // downloading every cover again on every visit (Express's default is
+    // max-age=0). A changed Discogs cover also gets a new resize cache key.
+    const COVER_MAX_AGE = 24 * 60 * 60 * 1000;
     // Serve original if no size param, or if sharp isn't installed
     if (!size || !sharp) {
-      return res.sendFile(cover.file, { root: cover.dir }, (err) => {
+      return res.sendFile(cover.file, { root: cover.dir, maxAge: COVER_MAX_AGE }, (err) => {
         if (err && !res.headersSent) {
           console.error(`cover sendFile failed — path: ${fullPath}`, err.message);
           res.status(404).json({ error: 'Cover art not found on disk' });
@@ -172,7 +203,7 @@ router.get('/:id/cover', async (req, res) => {
     const cachePath = path.join(COVER_CACHE_DIR, cacheKey);
 
     if (fs.existsSync(cachePath)) {
-      return res.sendFile(cachePath);
+      return res.sendFile(cachePath, { maxAge: COVER_MAX_AGE });
     }
 
     try {
@@ -180,7 +211,7 @@ router.get('/:id/cover', async (req, res) => {
         .resize({ width: size.width, withoutEnlargement: true })
         .jpeg({ quality: size.quality })
         .toFile(cachePath);
-      res.sendFile(cachePath);
+      res.sendFile(cachePath, { maxAge: COVER_MAX_AGE });
     } catch (sharpErr) {
       console.error(`cover resize failed — path: ${fullPath}`, sharpErr.message);
       if (!res.headersSent) res.status(404).json({ error: 'Cover art not found on disk' });

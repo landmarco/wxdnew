@@ -146,9 +146,10 @@ before the DNS cutover, not after.**
 | GET | `/api/requests` | All listener song requests, newest first. Accepts `?limit=` (max 100) and `?offset=` |
 | POST | `/api/requests` | Submit a song request. Rate-limited to 5 per minute per IP. |
 | GET | `/api/releases` | New music releases, newest first. Accepts `?limit=` (max 100), `?offset=`, `?artist=`, `?title=` (case-insensitive partial match). Includes `cover_url` per release. |
+| GET | `/api/releases/cover-match` | The library release a playlist entry refers to, for its cover: `?artist=&album=` (required) and `?song=` (helps with compilations). Returns `{ release_id, artist, title, cover_url, score }`, or `null` when no release is a clear match. See "Cover matching" below. |
 | GET | `/api/releases/:id` | One or more releases with downloads data and cover URL. Accepts comma-separated IDs. |
-| GET | `/api/releases/:id/cover` | Streams the release cover image. Accepts `?size=small` (300px) or `?size=medium` (600px) for resized JPEG output; resized images are disk-cached. |
-| GET | `/api/recenttracks` | Most recently played tracks across all shows, with cover art resolved from MongoDB. Accepts `?limit=` (max 50, default 10). |
+| GET | `/api/releases/:id/cover` | Streams the release cover image. Accepts `?size=small` (300px) or `?size=medium` (600px) for resized JPEG output; resized images are disk-cached. Browsers may keep covers for a day (`Cache-Control: max-age=86400`). |
+| GET | `/api/recenttracks` | Most recently played tracks across all shows, with cover art matched the same way as `cover-match`. Accepts `?limit=` (max 50, default 10). |
 | GET | `/api/charts/mostplayed` | Most played songs (or albums, with `?isChart=true`) over a date range. Accepts `?dateStart=` and `?dateEnd=` (`YYYY-MM-DD`); if both are omitted, defaults to the last month. Accepts `?limit=` (max 500, default 50). |
 | GET | `/api/events` | Upcoming events with venue info, ordered by date. Pass `?all=1` to include past events. |
 | GET | `/api/events/:id` | One or more events with venue info. Accepts comma-separated IDs. |
@@ -192,6 +193,56 @@ GET /api/releases?title=heavy+water
 GET /api/releases?artist=magic+tuber&title=heavy+water
 ```
 Matches are case-insensitive and partial — `artist=magic` matches "Magic Tuber Stringband". Combines with `?limit=` and `?offset=` for pagination.
+
+**Cover matching** (`coverMatch.js`, tests: `npm test`). Playlists are free
+text with no link to the library, so the site finds a playlist entry's
+release by matching its artist and album text:
+
+- both sides are normalized: case, accents, punctuation, apostrophes,
+  `&`/`and`, `vol.`/`volume`/`v.13`, Roman numerals (`II` = `2`), trailing
+  `(Remastered)`-style extras, a leading or trailing "The" on artists
+  (and the library's `Beatles~The`)
+- the library's own habits are cleaned off, the same way the Discogs
+  lookup cleans them: format tags on the end of titles (`MIGHT AS WELL
+  7i`, `BLUE EP`), notes in square brackets, the artist's name at the start
+  of the title (`Jack Teagarden: Jazz Great`, `Sunwatchers II`), and `S/T` /
+  `Self-Titled` for an album named after the artist
+- a playlist album may match the start of a longer library title
+  (`Cumbia Beat Vol. 2` → `Cumbia Beat, Vol. 2: Tropical Sounds from Peru
+  1966-1983`), or the library title the start of a longer album, or either
+  without its subtitle or B-side (`Fenfo - Something To Say`, `Somedays /
+  Annalisa`); otherwise albums of one short word must match exactly
+- different volumes never match: `Vol. 2` vs `Vol. 1`, and `Vol. 2` (or
+  above) vs a title with no number, which is usually the first. A number in
+  a longer note (`(The Asch Recordings Vol. 3)`) names a series and doesn't
+  count; nor do disc numbers
+- compilations filed under "Various Artists" (where the DJ typed the
+  track's artist) match by title, and the song being in the release's
+  tracklist settles them; a one-word compilation title needs the song
+- an exact title beats a near one; two different albums scoring the same
+  means no cover, and an album that isn't in the library gets no cover
+  rather than another album's by the same artist
+
+Candidates come from a `title_fold` index on releases that ignores case,
+accents and punctuation (`TITLE_COLLATION`): "titles starting with
+*cumbia beat*" is a range in it, about 1–2 ms a lookup. beachyhead creates
+it (`mongo wxdu utils/create-title-fold-index.js` in that repo); without
+it the same queries work, reading every release (about 100 ms). Keep the
+collation the same in both places, or MongoDB won't use the index. The
+index counts symbols and non-Latin letters, so the album's own spelling is
+looked up too ("Cold + Liquid", "для FOR").
+
+Results are also cached in memory for an hour. On two weeks of real
+playlists (996 unique artist/album entries), the old artist-and-title
+search found a release for 629 and this finds 797.
+
+**Edge cases shared with the Discogs lookup.** beachyhead's Discogs lookup
+(`scripts/discogs-lookup` in the beachyhead repo) matches the same library
+titles against Discogs. The repos can't share code, so they share
+`matching-edge-cases.json`: the same file is in beachyhead's
+`scripts/discogs-lookup/test/`, and both test suites run every case. When
+a match goes wrong, add the case to both copies, then fix whichever side
+fails.
 
 **Cover image resizing** — append `?size=` to the cover endpoint:
 ```

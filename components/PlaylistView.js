@@ -125,14 +125,15 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 			const key = albumKey(t)
 			if (!key || seen.has(key)) continue
 			seen.add(key)
-			if (!cache.has(key)) pending.push({ key, artist: t.artist, album: t.album })
+			// the album's first song helps find compilations
+			if (!cache.has(key)) pending.push({ key, artist: t.artist, album: t.album, song: t.song })
 		}
 
 		if (pending.length === 0) return
 
 		;(async () => {
 			const entries = await Promise.all(
-				pending.map(async (p) => [p.key, await getCovers(p.artist, null, p.album)])
+				pending.map(async (p) => [p.key, await getCovers(p.artist, p.song, p.album)])
 			)
 			if (cancelled) return
 			for (const [key, url] of entries) cache.set(key, url)

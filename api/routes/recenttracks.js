@@ -1,13 +1,8 @@
 const { Router } = require('express');
-const { ObjectId } = require('mongodb');
 const { getPool, getMongo } = require('../db');
-const { coverUrl: releaseCoverUrl } = require('../covers');
+const { findRelease } = require('../coverMatch');
 
 const router = Router();
-
-function escapeRegex(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 // GET /api/recenttracks?limit=10
 // Returns the most recently played tracks across all shows, with cover art resolved from MongoDB.
@@ -37,71 +32,14 @@ router.get('/', async (req, res) => {
       return res.json([]);
     }
 
-    // Step 2: batch-resolve cover art from MongoDB
+    // Step 2: find each track's release and its cover (../coverMatch.js:
+    // the same matching as the site's playlists; no cover unless the album
+    // is clearly in the library, never another album by the same artist)
     const db = await getMongo();
-    const uniqueArtists = [...new Set(tracks.map((t) => t.artist))];
-
-    const orClauses = uniqueArtists.map((a) => ({
-      artist: { $regex: escapeRegex(a), $options: 'i' },
+    const result = await Promise.all(tracks.map(async (track) => {
+      const match = await findRelease(db, { artist: track.artist, album: track.album, song: track.song });
+      return { artist: track.artist, song: track.song, album: track.album, label: track.label, songstart: track.songstart, cover_url: match ? match.cover_url : null };
     }));
-
-    const releases = await db
-      .collection('releases')
-      .find(
-        { $or: orClauses },
-        { projection: { _id: 1, artist: 1, title: 1, downloads_db_id: 1, cover: 1 } }
-      )
-      .toArray();
-
-    // Fetch nonaudio + dirname for each release that has a downloads doc
-    const downloadsIds = releases
-      .filter((r) => r.downloads_db_id)
-      .map((r) => new ObjectId(r.downloads_db_id));
-
-    const downloadsMap = {};
-    if (downloadsIds.length) {
-      const docs = await db
-        .collection('downloads')
-        .find({ _id: { $in: downloadsIds } }, { projection: { nonaudio: 1, dirname: 1 } })
-        .toArray();
-      for (const d of docs) downloadsMap[d._id.toString()] = d;
-    }
-
-    // Build lookup: artist (lowercase) → best matching release with a cover
-    const coverByArtist = {};
-    for (const release of releases) {
-      const artistKey = release.artist.toLowerCase();
-      const downloads = release.downloads_db_id ? downloadsMap[release.downloads_db_id] : null;
-      const url = releaseCoverUrl(release, downloads);
-      if (!url) continue;
-      // Prefer a release whose title matches the track album; otherwise keep first found
-      if (!coverByArtist[artistKey]) {
-        coverByArtist[artistKey] = { coverUrl: url, title: release.title };
-      }
-    }
-
-    // Step 3: attach cover_url to each track, preferring album title match
-    const result = tracks.map((track) => {
-      const artistKey = track.artist.toLowerCase();
-      const match = coverByArtist[artistKey] ?? null;
-
-      // Re-check releases for a title match against the track's album
-      let coverUrl = match?.coverUrl ?? null;
-      if (match && track.album) {
-        const albumMatch = releases.find(
-          (r) =>
-            r.artist.toLowerCase() === artistKey &&
-            r.title?.toLowerCase().includes(track.album.toLowerCase())
-        );
-        if (albumMatch) {
-          const d = albumMatch.downloads_db_id ? downloadsMap[albumMatch.downloads_db_id] : null;
-          const albumUrl = releaseCoverUrl(albumMatch, d);
-          if (albumUrl) coverUrl = albumUrl;
-        }
-      }
-
-      return { artist: track.artist, song: track.song, album: track.album, label: track.label, songstart: track.songstart, cover_url: coverUrl };
-    });
 
     res.set('Cache-Control', 's-maxage=30, stale-while-revalidate=60');
     res.json(result);
