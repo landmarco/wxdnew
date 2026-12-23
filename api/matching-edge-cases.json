@@ -1,0 +1,487 @@
+{
+  "_about": "Edge cases shared by wxdnew's cover matching (api/coverMatch.js) and beachyhead's Discogs lookup (scripts/discogs-lookup). Keep the two copies identical: add a new case to both and fix whichever side fails. 'library' is how beachyhead stores the release; 'other' is what is compared with it (a DJ's playlist entry for cover matching, a Discogs result for the lookup). 'same' says whether they name the same album. 'only' limits a case to one side, with the reason in 'note'.",
+  "cases": [
+    {
+      "library": {
+        "artist": "Beatles~The",
+        "title": "Abbey Road"
+      },
+      "other": {
+        "artist": "The Beatles",
+        "title": "Abbey Road"
+      },
+      "same": true,
+      "note": "tilde = article moved to the end"
+    },
+    {
+      "library": {
+        "artist": "Mighty Mighty Bosstones",
+        "title": "MIGHT AS WELL 7i"
+      },
+      "other": {
+        "artist": "Mighty Mighty Bosstones",
+        "title": "Might As Well"
+      },
+      "same": true,
+      "note": "format tag on the title"
+    },
+    {
+      "library": {
+        "artist": "Joni Mitchell",
+        "title": "BLUE EP"
+      },
+      "other": {
+        "artist": "Joni Mitchell",
+        "title": "Blue"
+      },
+      "same": true,
+      "note": "format tag on a one-word title"
+    },
+    {
+      "library": {
+        "artist": "Superchunk",
+        "title": "Welcome To My Dream Promo Ep"
+      },
+      "other": {
+        "artist": "Superchunk",
+        "title": "Welcome To My Dream"
+      },
+      "same": true,
+      "note": "two format tags"
+    },
+    {
+      "library": {
+        "artist": "Jesus and Mary Chain",
+        "title": "BLACK CANDY EP[CD REISSUE FROM 1989]"
+      },
+      "other": {
+        "artist": "The Jesus And Mary Chain",
+        "title": "Black Candy"
+      },
+      "same": true,
+      "note": "bracketed note and tag"
+    },
+    {
+      "library": {
+        "artist": "Various",
+        "title": "SOUL HITS OF THE '70s v.13"
+      },
+      "other": {
+        "artist": "Various Artists",
+        "title": "Soul Hits Of The 70s Vol. 13"
+      },
+      "same": true,
+      "note": "v.13 = Vol. 13"
+    },
+    {
+      "library": {
+        "artist": "Horace Tapscott",
+        "title": "The Dark Tree V.1"
+      },
+      "other": {
+        "artist": "Horace Tapscott",
+        "title": "The Dark Tree Volume 1"
+      },
+      "same": true,
+      "note": "V.1 and Volume 1"
+    },
+    {
+      "library": {
+        "artist": "Various Artists",
+        "title": "Turkish Freakout! 2"
+      },
+      "other": {
+        "artist": "Various Artists",
+        "title": "Turkish Freakout 3"
+      },
+      "same": false,
+      "note": "different volumes"
+    },
+    {
+      "library": {
+        "artist": "Robert Johnson",
+        "title": "King Of The Delta Blues Singers"
+      },
+      "other": {
+        "artist": "Robert Johnson",
+        "title": "King Of The Delta Blues Singers (Vol. 2)"
+      },
+      "same": false,
+      "note": "a numbered volume above 1 vs the unnumbered first"
+    },
+    {
+      "library": {
+        "artist": "Various Artists",
+        "title": "Through the Soil II"
+      },
+      "other": {
+        "artist": "Various Artists",
+        "title": "Through The Soil 2"
+      },
+      "same": true,
+      "note": "Roman and Arabic numerals"
+    },
+    {
+      "library": {
+        "artist": "Various Artists",
+        "title": "Through the Soil II"
+      },
+      "other": {
+        "artist": "Various Artists",
+        "title": "Through The Soil 3"
+      },
+      "same": false,
+      "note": "Roman vs a different number"
+    },
+    {
+      "library": {
+        "artist": "Orange Juice",
+        "title": "...Coals To Newcastle"
+      },
+      "other": {
+        "artist": "Orange Juice",
+        "title": "...Coals To Newcastle [Disc 2]"
+      },
+      "same": true,
+      "note": "disc numbers aren't volumes"
+    },
+    {
+      "library": {
+        "artist": "Jack Teagarden",
+        "title": "Jack Teagarden: Jazz Great"
+      },
+      "other": {
+        "artist": "Jack Teagarden",
+        "title": "Jazz Great"
+      },
+      "same": true,
+      "note": "artist name at the start of the title"
+    },
+    {
+      "library": {
+        "artist": "Hercules and Love Affair",
+        "title": "S/T"
+      },
+      "other": {
+        "artist": "Hercules & Love Affair",
+        "title": "Hercules and Love Affair"
+      },
+      "same": true,
+      "note": "self-titled"
+    },
+    {
+      "library": {
+        "artist": "Les Imprimes",
+        "title": "Reverie"
+      },
+      "other": {
+        "artist": "Les Imprimés",
+        "title": "Rêverie"
+      },
+      "same": true,
+      "note": "accents"
+    },
+    {
+      "library": {
+        "artist": "Funkadelic",
+        "title": "Maggot Brain"
+      },
+      "other": {
+        "artist": "Funkadelic",
+        "title": "Maggot Brain (2026 remaster)"
+      },
+      "same": true,
+      "note": "trailing edition note"
+    },
+    {
+      "library": {
+        "artist": "Galcher Lustwerk",
+        "title": "Information"
+      },
+      "other": {
+        "artist": "Galcher Lustwerk",
+        "title": "Information (Redacted)"
+      },
+      "same": true,
+      "only": "cover",
+      "note": "matches, but an exact 'Information (Redacted)' in the library wins (cover test checks the tie-break)"
+    },
+    {
+      "library": {
+        "artist": "Various Artists",
+        "title": "Cumbia Beat, Vol. 2: Tropical Sounds from Peru 1966-1983"
+      },
+      "other": {
+        "artist": "Various Artists",
+        "title": "Cumbia Beat Vol. 2"
+      },
+      "same": true,
+      "note": "short form of a long title"
+    },
+    {
+      "library": {
+        "artist": "Various Artists",
+        "title": "Cumbia Beat: Experimental Guitar Driven Tropical Sounds from Peru 1966-1976 Vol. 1"
+      },
+      "other": {
+        "artist": "Various Artists",
+        "title": "Cumbia Beat Vol. 2"
+      },
+      "same": false,
+      "note": "same series, different volume"
+    },
+    {
+      "library": {
+        "artist": "Joni Mitchell",
+        "title": "Blue"
+      },
+      "other": {
+        "artist": "Joni Mitchell",
+        "title": "Blue Train"
+      },
+      "same": false,
+      "note": "one-word title must match whole"
+    },
+    {
+      "library": {
+        "artist": "Al Green",
+        "title": "Greatest Hits"
+      },
+      "other": {
+        "artist": "Weezer",
+        "title": "Greatest Hits"
+      },
+      "same": false,
+      "note": "same title, different artist"
+    },
+    {
+      "library": {
+        "artist": "The Magnetic Fields",
+        "title": "69 Love Songs"
+      },
+      "other": {
+        "artist": "Magnetic Fields",
+        "title": "69 LOVE SONGS"
+      },
+      "same": true,
+      "note": "big numbers are part of the title"
+    },
+    {
+      "library": {
+        "artist": "Sida",
+        "title": "SIDA 7\""
+      },
+      "other": {
+        "artist": "Sida",
+        "title": "Sida"
+      },
+      "same": true,
+      "note": "the 7 of a 7\" single is not a volume"
+    },
+    {
+      "library": {
+        "artist": "Various Artists",
+        "title": "Imaginational Anthem Vol. 7"
+      },
+      "other": {
+        "artist": "Various Artists",
+        "title": "Imaginational Anthem Vol. 7"
+      },
+      "same": true,
+      "note": "Vol. 7 is not a 7\" tag"
+    },
+    {
+      "library": {
+        "artist": "Various Artists",
+        "title": "Imaginational Anthem Vol. 7"
+      },
+      "other": {
+        "artist": "Various Artists",
+        "title": "Imaginational Anthem Vol. 6"
+      },
+      "same": false,
+      "note": "neighbouring volumes"
+    },
+    {
+      "library": {
+        "artist": "Ken Nordine",
+        "title": "Colors"
+      },
+      "other": {
+        "artist": "Ken Nordine",
+        "title": "Colors (A Sensuous Listening Experience)"
+      },
+      "same": true,
+      "note": "one-word title with a subtitle in brackets"
+    },
+    {
+      "library": {
+        "artist": "Fatoumata Diawara",
+        "title": "Fenfo"
+      },
+      "other": {
+        "artist": "Fatoumata Diawara",
+        "title": "Fenfo - Something To Say"
+      },
+      "same": true,
+      "note": "one-word title with a dash subtitle"
+    },
+    {
+      "library": {
+        "artist": "CHRIS VON SNEIDERN",
+        "title": "SOMEDAYS 7i"
+      },
+      "other": {
+        "artist": "Chris von Sneidern",
+        "title": "Somedays / Annalisa"
+      },
+      "same": true,
+      "note": "a single's A-side / B-side"
+    },
+    {
+      "library": {
+        "artist": "Sunwatchers",
+        "title": "II"
+      },
+      "other": {
+        "artist": "Sunwatchers",
+        "title": "Sunwatchers II"
+      },
+      "same": true,
+      "note": "artist name before the title, no separator"
+    },
+    {
+      "library": {
+        "artist": "Duster",
+        "title": "Duster"
+      },
+      "other": {
+        "artist": "Blood Duster",
+        "title": "Blood Duster"
+      },
+      "same": false,
+      "note": "self-titled, but a longer artist name"
+    },
+    {
+      "library": {
+        "artist": "The Dolls",
+        "title": "THE DOLLS"
+      },
+      "other": {
+        "artist": "The Dresden Dolls",
+        "title": "The Dresden Dolls"
+      },
+      "same": false,
+      "note": "self-titled, artist inside another name"
+    },
+    {
+      "library": {
+        "artist": "Astaron",
+        "title": "Self-Titled"
+      },
+      "other": {
+        "artist": "Astaron",
+        "title": "Astaron"
+      },
+      "same": true,
+      "note": "\"Self-Titled\" is the artist's name"
+    },
+    {
+      "library": {
+        "artist": "Duster",
+        "title": "[s/t]"
+      },
+      "other": {
+        "artist": "Duster",
+        "title": "Duster"
+      },
+      "same": true,
+      "note": "s/t in brackets"
+    },
+    {
+      "library": {
+        "artist": "Sponge Bath",
+        "title": "S/T LP"
+      },
+      "other": {
+        "artist": "Sponge Bath",
+        "title": "Sponge Bath"
+      },
+      "same": true,
+      "note": "s/t with a format tag"
+    },
+    {
+      "library": {
+        "artist": "Marnie Stern",
+        "title": "Eponymous"
+      },
+      "other": {
+        "artist": "Marnie Stern",
+        "title": "Marnie Stern"
+      },
+      "same": true,
+      "note": "eponymous"
+    },
+    {
+      "library": {
+        "artist": "Björk",
+        "title": "Debut"
+      },
+      "other": {
+        "artist": "Bjork",
+        "title": "Debut"
+      },
+      "same": true,
+      "note": "an album called Debut is not self-titled"
+    },
+    {
+      "library": {
+        "artist": "Björk",
+        "title": "Debut"
+      },
+      "other": {
+        "artist": "Björk",
+        "title": "Björk"
+      },
+      "same": false,
+      "note": "...so it doesn't match the artist's name"
+    },
+    {
+      "library": {
+        "artist": "GOGGS",
+        "title": "GOGGS"
+      },
+      "other": {
+        "artist": "GØGGS",
+        "title": "Gøggs"
+      },
+      "same": true,
+      "note": "Ø and similar letters"
+    },
+    {
+      "library": {
+        "artist": "Gunwale",
+        "title": "Polynya"
+      },
+      "other": {
+        "artist": "Gunwale, Dave Rempis, Albert Wildeman",
+        "title": "Polynya"
+      },
+      "same": true,
+      "note": "Discogs credits several artists"
+    },
+    {
+      "library": {
+        "artist": "Dismemberment Plan",
+        "title": "!"
+      },
+      "other": {
+        "artist": "The Dismemberment Plan",
+        "title": "!"
+      },
+      "same": true,
+      "only": "discogs",
+      "note": "a title of only punctuation (the cover query needs letters to search by)"
+    }
+  ]
+}

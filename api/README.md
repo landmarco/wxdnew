@@ -198,13 +198,24 @@ Matches are case-insensitive and partial — `artist=magic` matches "Magic Tuber
 text with no link to the library, so the site finds a playlist entry's
 release by matching its artist and album text:
 
-- both sides are normalized: case, accents, punctuation, `&`/`and`,
-  `vol.`/`volume`, trailing `(Remastered)`-style extras, a leading or
-  trailing "The" on artists
+- both sides are normalized: case, accents, punctuation, apostrophes,
+  `&`/`and`, `vol.`/`volume`/`v.13`, Roman numerals (`II` = `2`), trailing
+  `(Remastered)`-style extras, a leading or trailing "The" on artists
+  (and the library's `Beatles~The`)
+- the library's own habits are cleaned off, the same way the Discogs
+  lookup cleans them: format tags on the end of titles (`MIGHT AS WELL
+  7i`, `BLUE EP`), notes in square brackets, the artist's name at the start
+  of the title (`Jack Teagarden: Jazz Great`, `Sunwatchers II`), and `S/T` /
+  `Self-Titled` for an album named after the artist
 - a playlist album may match the start of a longer library title
   (`Cumbia Beat Vol. 2` → `Cumbia Beat, Vol. 2: Tropical Sounds from Peru
-  1966-1983`), or the library title the start of a longer album; albums of
-  one short word must match exactly
+  1966-1983`), or the library title the start of a longer album, or either
+  without its subtitle or B-side (`Fenfo - Something To Say`, `Somedays /
+  Annalisa`); otherwise albums of one short word must match exactly
+- different volumes never match: `Vol. 2` vs `Vol. 1`, and `Vol. 2` (or
+  above) vs a title with no number, which is usually the first. A number in
+  a longer note (`(The Asch Recordings Vol. 3)`) names a series and doesn't
+  count; nor do disc numbers
 - compilations filed under "Various Artists" (where the DJ typed the
   track's artist) match by title, and the song being in the release's
   tracklist settles them; a one-word compilation title needs the song
@@ -213,9 +224,17 @@ release by matching its artist and album text:
   rather than another album's by the same artist
 
 Results are cached in memory for an hour (a lookup scans the releases
-collection, about 0.1 s). On two weeks of real playlists (996 unique
+collection, about 0.1–0.2 s). On two weeks of real playlists (996 unique
 artist/album entries), the old artist-and-title search found a release for
-629 and this finds 785.
+629 and this finds 792.
+
+**Edge cases shared with the Discogs lookup.** beachyhead's Discogs lookup
+(`scripts/discogs-lookup` in the beachyhead repo) matches the same library
+titles against Discogs. The repos can't share code, so they share
+`matching-edge-cases.json`: the same file is in beachyhead's
+`scripts/discogs-lookup/test/`, and both test suites run every case. When
+a match goes wrong, add the case to both copies, then fix whichever side
+fails.
 
 **Cover image resizing** — append `?size=` to the cover endpoint:
 ```

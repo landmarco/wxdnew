@@ -85,3 +85,47 @@ test('exact titles win; short compilation titles need the song', () => {
   assert.strictEqual(m.pickBest({ artist: 'Raica', album: 'Filaments', song: 'Glow' }, [R('Various Artists', 'Filaments', ['Glow'])]).score > 1, true);
   assert.ok(new RegExp(m.titleRegex('5-3-8'), 'i').test('5-3-8'));
 });
+
+test('library cleanup ported from the Discogs lookup', () => {
+  assert.strictEqual(m.cleanTitle('BLACK CANDY EP[CD REISSUE FROM 1989]'), 'BLACK CANDY');
+  assert.strictEqual(m.cleanTitle('Welcome To My Dream Promo Ep'), 'Welcome To My Dream');
+  assert.strictEqual(m.cleanTitle('EP'), 'EP', 'never cleaned down to nothing');
+  assert.deepStrictEqual(m.tokens("SOUL HITS OF THE '70s v.13"), ['soul', 'hits', 'of', 'the', '70s', 'vol', '13']);
+  assert.deepStrictEqual([...m.smallNumbers('Through the Soil II [Disc 2]')], [2]);
+  assert.ok(m.partsDiffer('Turkish Freakout 2', 'Turkish Freakout'));
+  assert.ok(!m.partsDiffer('Genius Of Modern Music Vol. 1', 'Genius Of Modern Music'), 'Vol. 1 may be the unnumbered first');
+  assert.strictEqual(m.titleFor('S/T', 'Girls'), 'Girls');
+  assert.strictEqual(m.titleFor('Jack Teagarden: Jazz Great', 'Jack Teagarden'), 'Jazz Great');
+  assert.strictEqual(m.titleFor('Nigeria 70: Lagos Jump', 'Various Artists'), 'Nigeria 70: Lagos Jump');
+  // the database query finds the library's spellings
+  const re = (album, artist) => new RegExp(m.titleRegex(album, artist), 'i');
+  assert.ok(re('Blue', 'Joni Mitchell').test('BLUE EP') && re('Blue', 'Joni Mitchell').test('Blue 12"'));
+  assert.ok(!re('Blue', 'Joni Mitchell').test('Blue Train'));
+  assert.ok(re('Jazz Great', 'Jack Teagarden').test('Jack Teagarden: Jazz Great'));
+  assert.ok(re('S/T', 'Girls').test('S/T') && re('Girls', 'Girls').test('Self-Titled'));
+  // ...and a volume 2 entry no longer gets volume 1's cover
+  const vol1 = R('ROBERT JOHNSON', 'King Of The Delta Blues Singers');
+  assert.strictEqual(m.pickBest({ artist: 'Robert Johnson', album: 'King Of The Delta Blues Singers (Vol. 2)' }, [vol1]), null);
+});
+
+// Shared with beachyhead's Discogs lookup: see the note in the JSON file.
+test('shared matching edge cases', () => {
+  const { cases } = require('./matching-edge-cases.json');
+  for (const c of cases) {
+    if (c.only && c.only !== 'cover') continue;
+    const best = m.pickBest({ artist: c.other.artist, album: c.other.title }, [R(c.library.artist, c.library.title)]);
+    assert.strictEqual(Boolean(best), c.same, `${c.note}: "${c.other.artist} / ${c.other.title}" vs library "${c.library.artist} / ${c.library.title}"`);
+  }
+});
+
+test('Roman numerals in the query', () => {
+  assert.ok(new RegExp(m.titleRegex('Rocky 2', 'Bill Conti'), 'i').test('Rocky II'));
+});
+
+test('volume edge cases from real playlists', () => {
+  assert.ok(!m.partsDiffer("Hard Travelin' (The Asch Recordings Vol. 3)", "HARD TRAVELIN'"), 'series number in a note');
+  assert.ok(!m.partsDiffer('The Jordan Lake Sessions: Volumes 1 and 2', 'The Jordan Lake Sessions'), 'includes volume 1');
+  assert.ok(m.partsDiffer('King Of The Delta Blues Singers (Vol. 2)', 'King Of The Delta Blues Singers'));
+  assert.strictEqual(m.titleScore('The Kyvu Tapes Vol.I (1990-1998)', 'The Kyvu Tapes Vol. 1 (1990-1998)'), 1);
+  assert.ok(new RegExp(m.titleRegex("Don't Think I've Forgotten", 'Pou Vannary'), 'i').test("Don't Think I've Forgotten: Cambodia's Lost Rock"));
+});

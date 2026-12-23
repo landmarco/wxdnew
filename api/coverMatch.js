@@ -11,37 +11,165 @@
 //
 // The scoring functions are pure (tested in coverMatch.test.js);
 // findRelease() does the database lookup.
+//
+// beachyhead's Discogs lookup (scripts/discogs-lookup/lib/normalize.js and
+// score.js in the beachyhead repo) matches the same library titles against
+// Discogs. The two can't share code, so they share a list of edge cases:
+// matching-edge-cases.json here and in beachyhead's scripts/discogs-lookup/
+// test/. When you find a new one, add it to both and fix whichever fails.
 
 const { coverUrl } = require('./covers');
 const { fixEncoding } = require('./fixEncoding');
 
 // ---- normalizing ----
 
+// Letters NFKD doesn't take apart ("GØGGS" is "Goggs"); same table as
+// the Discogs lookup's normalize.js.
+const LETTERS = { 'ø': 'o', 'æ': 'ae', 'œ': 'oe', 'ß': 'ss', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ł': 'l', 'ı': 'i' };
+
 function fold(s) {
   return String(s == null ? '' : s)
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '') // accents
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/[øæœßđðþłı]/g, (ch) => LETTERS[ch]);
 }
 
 // "Cumbia Beat, Vol. 2: Tropical Sounds" -> ['cumbia','beat','vol','2','tropical','sounds']
+// The library writes volumes "v.13" and "V.1": those become "vol 13".
 function tokens(s) {
-  const t = fold(s).replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+  const t = fold(s)
+    .replace(/\bv(?:ol)?\.\s*(\d)/g, 'vol $1')
+    .replace(/&/g, ' and ')
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
   if (!t) return [];
   return t.split(' ').map((w) => (w === 'volume' ? 'vol' : w));
+}
+
+// Format and edition tags the library puts on the end of titles
+// ("MIGHT AS WELL 7i", "BLUE EP", "Welcome To My Dream Promo Ep"), the same
+// list as the Discogs lookup's normalize.js. Removed repeatedly, but never
+// down to nothing: an album called "EP" stays "EP".
+const TRAILING_TAGS = [
+  /\s*\b(7|10|12)\s*(i|in|inch|"|''|”)(?=\s|$)/i,
+  /(?<!\b(?:vol|volume|vols|part|pt|no|chapter|book)\.?\s*|#\s*)\s*\b(7|10|12)(?=\s*$)/i, // not "Vol. 7
+  /\s*\b(cd|cdep|cd-?5|cd-?3|cds|cd-single|lp|ep|2xlp|dlp|single|maxi|promo|advance|sampler|ost|vinyl|cassette|cs|mc)\.?$/i,
+];
+
+function stripTrailingTags(s) {
+  let prev;
+  do {
+    prev = s;
+    for (const re of TRAILING_TAGS) {
+      const next = s.replace(re, '').trim();
+      if (next) s = next;
+    }
+  } while (s !== prev);
+  return s;
+}
+
+// A title as both sides should compare it: "[CD REISSUE FROM 1989]"-style
+// notes and trailing format tags removed.
+function cleanTitle(s) {
+  const t = String(s == null ? '' : s).replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+  return stripTrailingTags(t) || String(s == null ? '' : s);
 }
 
 // Album/title tokens without trailing bracketed extras like "(Remastered)"
 // or "[Deluxe Edition]": playlists and the library disagree about those.
 function titleTokens(s) {
-  const bare = String(s == null ? '' : s).replace(/\s*[([][^)\]]*[)\]]\s*$/, '');
-  const t = tokens(bare);
-  return t.length ? t : tokens(s);
+  const clean = cleanTitle(s);
+  const bare = stripTrailingTags(clean.replace(/\s*\([^)]*\)\s*$/, ''));
+  const t = arabic(tokens(bare));
+  return t.length ? t : arabic(tokens(clean));
 }
 
-// Artist tokens, ignoring a leading or trailing "the" ("Beatles, The").
+// Every token of the cleaned title, bracketed extras included.
+function fullTokens(s) {
+  return arabic(tokens(cleanTitle(s)));
+}
+
+// "Through the Soil II" and "Through The Soil 2" compare equal.
+// After "vol", a lone I, V or X is a numeral too ("The Kyvu Tapes Vol. I").
+function arabic(t) {
+  return t.map((w, i) => {
+    if (ROMAN[w]) return String(ROMAN[w]);
+    if (i > 0 && t[i - 1] === 'vol' && VOL_ROMAN[w]) return String(VOL_ROMAN[w]);
+    return w;
+  });
+}
+
+// Small numbers and Roman numerals in a title (volumes, parts), to keep
+// "Vol. 2" from matching "Vol. 1". Disc numbers ("[Disc 2]") don't count;
+// years and bigger numbers are written too many ways. As in the Discogs
+// lookup, a lone I, V or X is usually a word or a letter.
+const ROMAN = { ii: 2, iii: 3, iv: 4, vi: 6, vii: 7, viii: 8, ix: 9 };
+const VOL_ROMAN = { i: 1, v: 5, x: 10 };
+function smallNumbers(s) {
+  const t = String(s == null ? '' : s).replace(/\b(disc|disk|cd)\s*\d+/gi, ' ');
+  const out = new Set();
+  for (const w of arabic(tokens(t))) {
+    if (/^\d{1,2}$/.test(w) && Number(w) <= 30) out.add(Number(w));
+  }
+  return out;
+}
+
+// Do the album and title name different parts of a series? Yes when both
+// name a number and none agree ("Vol. 2" vs "Vol. 1"), or when only one
+// names a part, and only parts above 1: "King Of The Delta Blues Singers
+// (Vol. 2)" is not the library's "King Of The Delta Blues Singers", but
+// "Vol. 1" may be. On that one-sided check, a number inside a longer
+// bracketed note names a series, not the album: "Hard Travelin' (The Asch
+// Recordings Vol. 3)" is the library's "HARD TRAVELIN'".
+function partsDiffer(album, title) {
+  // format tags first: the 7 in 'Sida 7"' is not a volume
+  album = cleanTitle(album);
+  title = cleanTitle(title);
+  const a = smallNumbers(album);
+  const t = smallNumbers(title);
+  if (a.size && t.size) return ![...a].some((n) => t.has(n));
+  const side = a.size ? album : t.size ? title : null;
+  if (!side) return false;
+  const own = smallNumbers(String(side).replace(/[([]([^)\]]*)[)\]]/g, (whole, inner) =>
+    (/^\s*(vol(ume)?s?\.?\s*)?[\divx]+\s*$/i.test(inner) ? whole : ' ')));
+  return own.size > 0 && Math.min(...own) > 1;
+}
+
+// "S/T", "[s/t]", "Self-Titled", "Self Titled LP", "Eponymous": the album
+// is named after the artist (Astaron's "Self-Titled" is "Astaron"). Same
+// list as the Discogs lookup's normalize.js.
+const SELF_TITLED = /^[([]?\s*(s\s*\/\s*t|self[\s-]*titled|eponymous|st)\s*[)\]]?$/i;
+function selfTitled(title, artist) {
+  if (!artist || isCompilationArtist(artist)) return title;
+  const t = stripTrailingTags(String(title == null ? '' : title).replace(/\s+/g, ' ').trim());
+  return SELF_TITLED.test(t) ? String(artist) : title;
+}
+
+// "Jack Teagarden: Jazz Great" by Jack Teagarden -> "Jazz Great".
+function stripArtistPrefix(title, artist) {
+  const t = String(title == null ? '' : title);
+  const a = artistTokens(artist);
+  if (!a.length || isCompilationArtist(artist)) return t;
+  const m = t.match(/^(.+?)\s*[:\-–]\s+(.+)$/);
+  if (m && artistTokens(m[1]).join(' ') === a.join(' ')) return m[2];
+  // "Sunwatchers II" by Sunwatchers -> "II" (both sides get the same
+  // treatment, so "Black Sabbath Vol. 4" still matches itself)
+  const words = tokens(cleanTitle(t));
+  if (words.length > a.length && a.every((w, i) => words[i] === w)) return words.slice(a.length).join(' ');
+  return t;
+}
+
+// The title to compare, as the artist's own record would read it.
+function titleFor(title, artist) {
+  return stripArtistPrefix(selfTitled(title, artist), artist);
+}
+
+// Artist tokens, ignoring a leading or trailing "the" ("Beatles, The",
+// the library's "Beatles~The").
 function artistTokens(s) {
-  const t = tokens(s);
+  const t = tokens(String(s == null ? '' : s).replace(/~/g, ' '));
   if (t.length > 1 && t[0] === 'the') t.shift();
   if (t.length > 1 && t[t.length - 1] === 'the') t.pop();
   return t;
@@ -71,6 +199,14 @@ function containsRun(long, short) {
   return false;
 }
 
+// The part of a title before its subtitle or B-side: "Fenfo - Something
+// To Say", "Somedays / Annalisa", "Colors: A Sensuous Listening
+// Experience" -> the first part.
+function headTokens(s) {
+  const m = cleanTitle(s).match(/^(.+?)\s*(?::\s+|\s[-–/]\s)/);
+  return m ? arabic(tokens(m[1])) : null;
+}
+
 // How well a playlist album names a library title, 0..1.
 // Short albums ("Blue", "Live") must match exactly: as a prefix they'd
 // match far too much.
@@ -78,12 +214,17 @@ function titleScore(album, title) {
   const a = titleTokens(album);
   const t = titleTokens(title);
   if (!a.length || !t.length) return 0;
+  if (partsDiffer(album, title)) return 0;
   if (a.join(' ') === t.join(' ')) return 1;
-  const full = tokens(title);
-  if (full.join(' ') === tokens(album).join(' ')) return 1;
+  const full = fullTokens(title);
+  if (full.join(' ') === fullTokens(album).join(' ')) return 1;
   const longEnough = (x) => x.length >= 2 && x.join(' ').length >= 6;
   if (longEnough(a) && (startsWith(t, a) || startsWith(full, a))) return 0.9;
   if (longEnough(t) && startsWith(a, t)) return 0.85;
+  // one side is the other without its subtitle or B-side, however short
+  const ah = headTokens(album);
+  const th = headTokens(title);
+  if ((ah && ah.join(' ') === t.join(' ')) || (th && th.join(' ') === a.join(' '))) return 0.85;
   if (a.length >= 3 && containsRun(full, a)) return 0.7;
   return 0;
 }
@@ -114,18 +255,20 @@ function isShort(album) {
 }
 
 function scoreRelease(entry, release) {
-  const title = titleScore(entry.album, release.title);
+  const album = titleFor(entry.album, entry.artist);
+  const releaseTitle = titleFor(release.title, release.artist);
+  const title = titleScore(album, releaseTitle);
   if (title < 0.85) return null;
   // the exact title, extras included, beats a near one ("Information
-  // (Redacted)" vs "Information", "Vol 1" vs "Vol 2")
-  const exact = tokens(entry.album).join(' ') === tokens(release.title).join(' ') ? 0.15 : 0;
+  // (Redacted)" vs "Information")
+  const exact = fullTokens(album).join(' ') === fullTokens(releaseTitle).join(' ') ? 0.15 : 0;
   const artist = artistScore(entry.artist, release.artist);
   const song = entry.song ? songInTracks(entry.song, release) : false;
   const comp = isCompilationArtist(release.artist);
   if (artist >= 0.8) return title + exact + artist + (song ? 0.1 : 0);
   // a compilation filed under "Various Artists": the title has to be close,
   // and the song in its tracklist settles it; a one-word title needs the song
-  if (comp && (song || (title >= 0.9 && !isShort(entry.album)))) return title + exact + (song ? 0.9 : 0.4);
+  if (comp && (song || (title >= 0.9 && !isShort(album)))) return title + exact + (song ? 0.9 : 0.4);
   // artist spelled differently, but title and song both match
   if (song && title >= 0.9) return title + exact + 0.5;
   return null;
@@ -143,7 +286,7 @@ function pickBest(entry, candidates) {
   if (!scored.length) return null;
   scored.sort((x, y) => y.score - x.score);
   const best = scored[0];
-  const name = (r) => titleTokens(r.title).join(' ');
+  const name = (r) => titleTokens(titleFor(r.title, r.artist)).join(' ');
   // as good as the best, but a different album: can't tell which was meant
   const rival = scored.find((x) => x !== best && x.score >= best.score - 0.011 && name(x.release) !== name(best.release));
   return rival ? null : best;
@@ -152,27 +295,42 @@ function pickBest(entry, candidates) {
 // ---- database ----
 
 const ACCENTS = {
-  a: 'aàáâãäåā', e: 'eèéêëē', i: 'iìíîïī', o: 'oòóôõöøō', u: 'uùúûüū',
-  c: 'cç', n: 'nñ', y: 'yýÿ', s: 'sš', z: 'zž',
+  a: 'aàáâãäåā', e: 'eèéêëē', i: 'iìíîïīı', o: 'oòóôõöøō', u: 'uùúûüū',
+  c: 'cç', n: 'nñ', y: 'yýÿ', s: 'sšß', z: 'zž', l: 'lł', d: 'dđð',
 };
 
 function tokenPattern(w) {
   if (w === 'and') return '(?:and|&)';
   if (w === 'vol') return 'vol(?:ume)?';
-  return w.split('').map((ch) => (ACCENTS[ch] ? `[${ACCENTS[ch]}]` : ch)).join('');
+  const roman = Object.keys(ROMAN).find((k) => String(ROMAN[k]) === w);
+  if (roman) return `(?:${w}|${roman})`;
+  // tokens drop apostrophes ("Don't" -> "dont"), so allow them between letters
+  return w.split('').map((ch) => (ACCENTS[ch] ? `[${ACCENTS[ch]}]` : ch)).join("['’`]?");
 }
 
-// A case-insensitive regex for library titles that could match the album.
-// Only titles that start like the album can score high enough, so it's
-// anchored at the start: the album's first two tokens, anything
-// non-alphanumeric between them (the album may be longer or shorter than
-// the title). Short albums must match whole, all tokens.
-function titleRegex(album) {
+// Trailing format tags, as a regex fragment (see TRAILING_TAGS).
+const TAGS_PATTERN = `(?:[^a-z0-9]*(?:(?:7|10|12)(?:i|in|inch)?|cd|cdep|cds|lp|ep|2xlp|dlp|single|maxi|promo|advance|sampler|vinyl|cassette))*`;
+
+// A case-insensitive regex for library titles that could match the album
+// (by artist, for "Artist: Title" and "S/T" titles in the library). Only
+// titles that start like the album can score high enough, so it's anchored
+// at the start: the album's first two tokens, anything non-alphanumeric
+// between them (the album may be longer or shorter than the title). Short
+// albums must match whole, all tokens, allowing format tags and bracketed
+// extras after them.
+function titleRegex(album, artist) {
+  album = titleFor(album, artist);
   const t = titleTokens(album);
   if (!t.length) return null;
   const sep = '[^a-z0-9]*';
-  if (isShort(album)) return `^${sep}${t.map(tokenPattern).join(sep)}${sep}(?:[([].*)?$`;
-  return `^${sep}${t.slice(0, 2).map(tokenPattern).join(sep)}`;
+  const a = artist && !isCompilationArtist(artist) ? artistTokens(artist) : [];
+  const prefix = a.length ? `(?:${a.map(tokenPattern).join(sep)}${sep}[:\\-–]${sep})?` : '';
+  const head = isShort(album)
+    ? `${t.map(tokenPattern).join(sep)}${TAGS_PATTERN}${sep}(?:(?:[([]|:\\s|\\s[-–/]\\s).*)?$`
+    : t.slice(0, 2).map(tokenPattern).join(sep);
+  const alts = [`^${sep}${prefix}${head}`];
+  if (a.length && t.join(' ') === a.join(' ')) alts.push(`^${sep}(?:s${sep}t|self${sep}titled|eponymous|st)${TAGS_PATTERN}${sep}$`);
+  return alts.join('|');
 }
 
 const PROJECTION = { _id: 1, artist: 1, title: 1, cover: 1, downloads_db_id: 1, 'tracks.title': 1 };
@@ -199,7 +357,7 @@ async function findRelease(db, entry) {
   if (hit && hit.expires > Date.now()) return hit.value;
 
   let value = null;
-  const regex = titleRegex(entry.album);
+  const regex = titleRegex(entry.album, entry.artist);
   if (regex) {
     const candidates = await db.collection('releases')
       .find({ title: { $regex: regex, $options: 'i' } }, { projection: PROJECTION })
@@ -240,6 +398,6 @@ async function findRelease(db, entry) {
 }
 
 module.exports = {
-  tokens, titleTokens, artistTokens, isCompilationArtist,
+  tokens, titleTokens, artistTokens, isCompilationArtist, cleanTitle, smallNumbers, partsDiffer, titleFor,
   titleScore, artistScore, songInTracks, scoreRelease, pickBest, titleRegex, findRelease,
 };
