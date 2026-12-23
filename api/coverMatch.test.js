@@ -3,6 +3,19 @@ const test = require('node:test');
 const assert = require('node:assert');
 const m = require('./coverMatch');
 
+// Would the database query fetch this library title? Mimics the title
+// index's collation (TITLE_COLLATION: case, accents and punctuation,
+// spaces included, don't count; ß = ss, ø = o) on the query's ranges.
+const LETTERS = { 'ø': 'o', 'æ': 'ae', 'œ': 'oe', 'ß': 'ss', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ł': 'l', 'ı': 'i' };
+const key = (s) => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/[øæœßđðþłı]/g, (ch) => LETTERS[ch]).replace(/[^a-z0-9]/g, '');
+function fetched(album, artist, title) {
+  const q = m.titleQuery(album, artist);
+  if (!q) return false;
+  const k = key(title);
+  return (q.filter.$or || [q.filter]).some(({ title: t }) => (t.$in ? t.$in.some((v) => key(v) === k) : k.startsWith(key(t.$gte))));
+}
+
 const R = (artist, title, tracks, extra) => Object.assign({ _id: `${artist}|${title}`, artist, title, tracks: (tracks || []).map((t) => ({ title: t })), _hasCover: true }, extra);
 
 test('normalizing', () => {
@@ -61,13 +74,17 @@ test('duplicates of one album are fine; the copy with art wins', () => {
   assert.strictEqual(m.pickBest({ artist: 'Horace Tapscott', album: 'The Dark Tree V.1' }, [cd, lp]).release, lp);
 });
 
-test('title regex', () => {
-  const re = new RegExp(m.titleRegex('Cumbia Beat Vol. 2'), 'i');
-  assert.ok(re.test('Cumbia Beat, Vol. 2: Tropical Sounds'));
-  assert.ok(new RegExp(m.titleRegex('Jose y sus Antillanos'), 'i').test('José y Sus Antillanos'));
-  const short = new RegExp(m.titleRegex('Blue'), 'i');
-  assert.ok(short.test('Blue') && short.test('Blue (Remastered)') && !short.test('Blue Train'));
-  assert.doesNotThrow(() => new RegExp(m.titleRegex('Hits (Unmatched [Paren'), 'i'));
+test('title query', () => {
+  assert.ok(fetched('Cumbia Beat Vol. 2', 'Aniceto', 'Cumbia Beat, Vol. 2: Tropical Sounds'));
+  assert.ok(fetched('Jose y sus Antillanos', 'x', 'José y Sus Antillanos'));
+  assert.ok(fetched('Blue', 'Joni Mitchell', 'Blue') && fetched('Blue', 'Joni Mitchell', 'Blue (Remastered)'));
+  assert.ok(!fetched('Blue', 'Joni Mitchell', 'Kind of Blue'));
+  assert.ok(fetched('Simon & Garfunkel Greatest Hits', 'x', 'Simon and Garfunkel Greatest Hits'), '& and "and"');
+  assert.ok(fetched('Simon and Garfunkel Greatest Hits', 'x', 'Simon & Garfunkel Greatest Hits'), '"and" and &');
+  assert.ok(fetched('Vol. 2', 'Silicone Prairie', 'Volume 2') && fetched('Vol. 2', 'Silicone Prairie', 'v.2'));
+  assert.doesNotThrow(() => m.titleQuery('Hits (Unmatched [Paren', 'x'));
+  assert.deepStrictEqual(m.titleQuery('Blue', 'x').collation, { locale: 'en', strength: 1, alternate: 'shifted' });
+  assert.strictEqual(m.titleQuery('Blue', 'x').limit, 3000, 'short titles look further');
 });
 
 test('exact titles win; short compilation titles need the song', () => {
@@ -83,7 +100,7 @@ test('exact titles win; short compilation titles need the song', () => {
   assert.strictEqual(m.pickBest({ artist: 'Come', album: "Don't Ask Don't Tell (Expanded Edition)", song: 'Finish Line' }, [dontAsk, full]).release, full);
   assert.strictEqual(m.pickBest({ artist: 'Raica', album: 'Filaments' }, [R('Various Artists', 'Filaments')]), null);
   assert.strictEqual(m.pickBest({ artist: 'Raica', album: 'Filaments', song: 'Glow' }, [R('Various Artists', 'Filaments', ['Glow'])]).score > 1, true);
-  assert.ok(new RegExp(m.titleRegex('5-3-8'), 'i').test('5-3-8'));
+  assert.ok(fetched('5-3-8', 'Dendrons', '5-3-8'));
 });
 
 test('library cleanup ported from the Discogs lookup', () => {
@@ -98,11 +115,12 @@ test('library cleanup ported from the Discogs lookup', () => {
   assert.strictEqual(m.titleFor('Jack Teagarden: Jazz Great', 'Jack Teagarden'), 'Jazz Great');
   assert.strictEqual(m.titleFor('Nigeria 70: Lagos Jump', 'Various Artists'), 'Nigeria 70: Lagos Jump');
   // the database query finds the library's spellings
-  const re = (album, artist) => new RegExp(m.titleRegex(album, artist), 'i');
-  assert.ok(re('Blue', 'Joni Mitchell').test('BLUE EP') && re('Blue', 'Joni Mitchell').test('Blue 12"'));
-  assert.ok(!re('Blue', 'Joni Mitchell').test('Blue Train'));
-  assert.ok(re('Jazz Great', 'Jack Teagarden').test('Jack Teagarden: Jazz Great'));
-  assert.ok(re('S/T', 'Girls').test('S/T') && re('Girls', 'Girls').test('Self-Titled'));
+  assert.ok(fetched('Blue', 'Joni Mitchell', 'BLUE EP') && fetched('Blue', 'Joni Mitchell', 'Blue 12"'));
+  // "Blue Train" is fetched (it starts with "blue"), and scoring refuses it
+  assert.strictEqual(m.pickBest({ artist: 'Joni Mitchell', album: 'Blue' }, [R('Joni Mitchell', 'Blue Train')]), null);
+  assert.ok(fetched('Jazz Great', 'Jack Teagarden', 'Jack Teagarden: Jazz Great'));
+  assert.ok(fetched('S/T', 'Girls', 'S/T') && fetched('Girls', 'Girls', 'Self-Titled') && fetched('Girls', 'Girls', 'S/T LP'));
+  assert.ok(fetched('Astaron', 'Astaron', 'self titled') && fetched('Goggs', 'GØGGS', 'GØGGS'));
   // ...and a volume 2 entry no longer gets volume 1's cover
   const vol1 = R('ROBERT JOHNSON', 'King Of The Delta Blues Singers');
   assert.strictEqual(m.pickBest({ artist: 'Robert Johnson', album: 'King Of The Delta Blues Singers (Vol. 2)' }, [vol1]), null);
@@ -115,11 +133,13 @@ test('shared matching edge cases', () => {
     if (c.only && c.only !== 'cover') continue;
     const best = m.pickBest({ artist: c.other.artist, album: c.other.title }, [R(c.library.artist, c.library.title)]);
     assert.strictEqual(Boolean(best), c.same, `${c.note}: "${c.other.artist} / ${c.other.title}" vs library "${c.library.artist} / ${c.library.title}"`);
+    // and the database query fetches the library title in the first place
+    if (c.same) assert.ok(fetched(c.other.title, c.other.artist, c.library.title), `${c.note}: query misses library "${c.library.title}"`);
   }
 });
 
 test('Roman numerals in the query', () => {
-  assert.ok(new RegExp(m.titleRegex('Rocky 2', 'Bill Conti'), 'i').test('Rocky II'));
+  assert.ok(fetched('Rocky 2', 'Bill Conti', 'Rocky II'));
 });
 
 test('volume edge cases from real playlists', () => {
@@ -127,5 +147,11 @@ test('volume edge cases from real playlists', () => {
   assert.ok(!m.partsDiffer('The Jordan Lake Sessions: Volumes 1 and 2', 'The Jordan Lake Sessions'), 'includes volume 1');
   assert.ok(m.partsDiffer('King Of The Delta Blues Singers (Vol. 2)', 'King Of The Delta Blues Singers'));
   assert.strictEqual(m.titleScore('The Kyvu Tapes Vol.I (1990-1998)', 'The Kyvu Tapes Vol. 1 (1990-1998)'), 1);
-  assert.ok(new RegExp(m.titleRegex("Don't Think I've Forgotten", 'Pou Vannary'), 'i').test("Don't Think I've Forgotten: Cambodia's Lost Rock"));
+  assert.ok(fetched("Don't Think I've Forgotten", 'Pou Vannary', "Don't Think I've Forgotten: Cambodia's Lost Rock"));
+});
+
+test('symbols and non-Latin letters, which the index does not ignore', () => {
+  const q = (album) => (m.titleQuery(album, 'x').filter.$or || [m.titleQuery(album, 'x').filter]).map((r) => r.title.$gte);
+  assert.ok(q('Cold + Liquid').includes('cold + liquid'));
+  assert.ok(q('для FOR').includes('для for'));
 });

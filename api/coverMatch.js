@@ -294,49 +294,91 @@ function pickBest(entry, candidates) {
 
 // ---- database ----
 
-const ACCENTS = {
-  a: 'aàáâãäåā', e: 'eèéêëē', i: 'iìíîïīı', o: 'oòóôõöøō', u: 'uùúûüū',
-  c: 'cç', n: 'nñ', y: 'yýÿ', s: 'sšß', z: 'zž', l: 'lł', d: 'dđð',
-};
+// Library titles are looked up through an index that compares them the
+// way people read them: case, accents and punctuation (spaces included)
+// don't count, so "Don't Think I've Forgotten" and "dont think ive
+// forgotten" are the same, and "Cumbia Beat, Vol. 2: ..." starts with
+// "cumbia beat". beachyhead creates it (utils/create-title-fold-index.js
+// in that repo); a query must use exactly this collation to be served by
+// it. Without the index the same query still works, reading every release.
+const TITLE_COLLATION = { locale: 'en', strength: 1, alternate: 'shifted' };
 
-function tokenPattern(w) {
-  if (w === 'and') return '(?:and|&)';
-  if (w === 'vol') return 'vol(?:ume)?';
+// Ways a title token can be written in the library, as the index sees it.
+// "&" is punctuation to the index, so "and" may also be nothing.
+function spellings(w) {
+  if (w === 'and') return ['and', ''];
+  if (w === 'vol') return ['vol', 'volume', 'v'];
   const roman = Object.keys(ROMAN).find((k) => String(ROMAN[k]) === w);
-  if (roman) return `(?:${w}|${roman})`;
-  // tokens drop apostrophes ("Don't" -> "dont"), so allow them between letters
-  return w.split('').map((ch) => (ACCENTS[ch] ? `[${ACCENTS[ch]}]` : ch)).join("['’`]?");
+  if (roman) return [w, roman];
+  return [w];
 }
 
-// Trailing format tags, as a regex fragment (see TRAILING_TAGS).
-const TAGS_PATTERN = `(?:[^a-z0-9]*(?:(?:7|10|12)(?:i|in|inch)?|cd|cdep|cds|lp|ep|2xlp|dlp|single|maxi|promo|advance|sampler|vinyl|cassette))*`;
+// Every combination of the tokens' spellings, as prefixes to look up.
+function prefixes(words) {
+  let out = [''];
+  for (const w of words) {
+    const next = [];
+    for (const p of out) for (const s of spellings(w)) next.push(s ? (p ? `${p} ${s}` : s) : p);
+    out = [...new Set(next)].slice(0, 16);
+  }
+  return out.filter(Boolean);
+}
 
-// A case-insensitive regex for library titles that could match the album
-// (by artist, for "Artist: Title" and "S/T" titles in the library). Only
-// titles that start like the album can score high enough, so it's anchored
-// at the start: the album's first two tokens, anything non-alphanumeric
-// between them (the album may be longer or shorter than the title). Short
-// albums must match whole, all tokens, allowing format tags and bracketed
-// extras after them.
-function titleRegex(album, artist) {
+// The album's own text up to its n-th word, lowercased. The index ignores
+// punctuation and spaces but not symbols ("Cold + Liquid") or non-Latin
+// letters ("для FOR"), which tokens() drops, so the album's own spelling
+// is looked up too.
+function ownPrefix(album, n) {
+  const text = cleanTitle(album).toLowerCase();
+  const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)].slice(0, n);
+  if (!words.length) return null;
+  const last = words[words.length - 1];
+  return text.slice(words[0].index, last.index + last[0].length);
+}
+
+// "Titles starting with p" as a range in the index (U+FFFF sorts last).
+const startsWithRange = (p) => ({ title: { $gte: p, $lt: `${p}\uffff` } });
+
+// The library's spellings of a self-titled album, with format tags.
+const SELF_TITLED_SPELLINGS = ['st', 'self titled', 'eponymous']
+  .flatMap((t) => ['', ' lp', ' ep', ' cd', ' 7', ' 7i', ' 7in', ' 10', ' 12', ' 12i'].map((tag) => t + tag));
+
+// The query for library titles that could match the album, as
+// { filter, limit, collation }. Only titles that start like the album can
+// score high enough: those starting with its first two words (the album
+// may be longer or shorter than the title), or with all its words for a
+// short album, which must match whole; with all the words before a
+// one-word album's subtitle. Also titles that start with the
+// artist's name ("Artist: Title"), and "S/T" titles when the album is
+// named after the artist. pickBest() decides among what comes back.
+function titleQuery(album, artist) {
   album = titleFor(album, artist);
   const t = titleTokens(album);
   if (!t.length) return null;
-  const sep = '[^a-z0-9]*';
+  const short = isShort(album);
+  const words = short ? t : t.slice(0, 2);
+  const starts = prefixes(words);
+  const own = ownPrefix(album, short ? Infinity : 2);
+  if (own && !starts.includes(own)) starts.push(own);
+  const ranges = starts.map(startsWithRange);
+  // the album without its subtitle or B-side ("Fenfo - Something To Say"
+  // is the library's "Fenfo")
+  const head = headTokens(album);
+  if (head && head.length < 2) ranges.push(...prefixes(head).map(startsWithRange));
   const a = artist && !isCompilationArtist(artist) ? artistTokens(artist) : [];
-  const prefix = a.length ? `(?:${a.map(tokenPattern).join(sep)}${sep}[:\\-–]${sep})?` : '';
-  const head = isShort(album)
-    ? `${t.map(tokenPattern).join(sep)}${TAGS_PATTERN}${sep}(?:(?:[([]|:\\s|\\s[-–/]\\s).*)?$`
-    : t.slice(0, 2).map(tokenPattern).join(sep);
-  const alts = [`^${sep}${prefix}${head}`];
-  if (a.length && t.join(' ') === a.join(' ')) alts.push(`^${sep}(?:s${sep}t|self${sep}titled|eponymous|st)${TAGS_PATTERN}${sep}$`);
-  return alts.join('|');
+  if (a.length) {
+    ranges.push(...prefixes(a).map(startsWithRange));
+    if (t.join(' ') === a.join(' ')) ranges.push({ title: { $in: SELF_TITLED_SPELLINGS } });
+  }
+  // a short album's first word starts hundreds of titles ("Live"): look
+  // further so the exact one isn't cut off
+  return { filter: ranges.length === 1 ? ranges[0] : { $or: ranges }, limit: short ? 3000 : 500, collation: TITLE_COLLATION };
 }
 
 const PROJECTION = { _id: 1, artist: 1, title: 1, cover: 1, downloads_db_id: 1, 'tracks.title': 1 };
 
 // Results are cached in memory: playlist pages ask for the same albums over
-// and over, and each lookup scans the releases collection.
+// and over.
 const CACHE_TTL_MS = 60 * 60 * 1000;
 const CACHE_MAX = 5000;
 const cache = new Map();
@@ -357,11 +399,11 @@ async function findRelease(db, entry) {
   if (hit && hit.expires > Date.now()) return hit.value;
 
   let value = null;
-  const regex = titleRegex(entry.album, entry.artist);
-  if (regex) {
+  const query = titleQuery(entry.album, entry.artist);
+  if (query) {
     const candidates = await db.collection('releases')
-      .find({ title: { $regex: regex, $options: 'i' } }, { projection: PROJECTION })
-      .limit(500)
+      .find(query.filter, { projection: PROJECTION, collation: query.collation })
+      .limit(query.limit)
       .toArray();
 
     // which candidates have art (upload art needs the downloads doc)
@@ -399,5 +441,5 @@ async function findRelease(db, entry) {
 
 module.exports = {
   tokens, titleTokens, artistTokens, isCompilationArtist, cleanTitle, smallNumbers, partsDiffer, titleFor,
-  titleScore, artistScore, songInTracks, scoreRelease, pickBest, titleRegex, findRelease,
+  titleScore, artistScore, songInTracks, scoreRelease, pickBest, titleQuery, TITLE_COLLATION, findRelease,
 };

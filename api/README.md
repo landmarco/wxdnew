@@ -223,10 +223,18 @@ release by matching its artist and album text:
   means no cover, and an album that isn't in the library gets no cover
   rather than another album's by the same artist
 
-Results are cached in memory for an hour (a lookup scans the releases
-collection, about 0.1–0.2 s). On two weeks of real playlists (996 unique
-artist/album entries), the old artist-and-title search found a release for
-629 and this finds 792.
+Candidates come from a `title_fold` index on releases that ignores case,
+accents and punctuation (`TITLE_COLLATION`): "titles starting with
+*cumbia beat*" is a range in it, about 1–2 ms a lookup. beachyhead creates
+it (`mongo wxdu utils/create-title-fold-index.js` in that repo); without
+it the same queries work, reading every release (about 100 ms). Keep the
+collation the same in both places, or MongoDB won't use the index. The
+index counts symbols and non-Latin letters, so the album's own spelling is
+looked up too ("Cold + Liquid", "для FOR").
+
+Results are also cached in memory for an hour. On two weeks of real
+playlists (996 unique artist/album entries), the old artist-and-title
+search found a release for 629 and this finds 797.
 
 **Edge cases shared with the Discogs lookup.** beachyhead's Discogs lookup
 (`scripts/discogs-lookup` in the beachyhead repo) matches the same library
