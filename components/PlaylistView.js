@@ -69,23 +69,35 @@ const albumKey = (t) => (t?.artist && t?.album ? `${t.artist}|${t.album}` : null
 // The fixed NavPlayer bar overlaps the top of the page; treat content beneath it
 // as "off screen" and offset scroll targets so they aren't hidden under it.
 const HEADER_OFFSET = 80
-// Give a smooth scroll time to settle before playing the highlight animation.
-const SCROLL_SETTLE_MS = 450
+// A smooth scroll counts as finished once the page has held still this long...
+const SCROLL_SETTLED_MS = 120
+// ...and we stop waiting for that after this long.
+const SCROLL_MAX_WAIT_MS = 2500
 
-const isOnScreen = (el) => {
-	if (!el) return false
+const isFullyOnScreen = (el) => {
 	const r = el.getBoundingClientRect()
-	return r.bottom > HEADER_OFFSET && r.top < window.innerHeight
+	return r.top >= HEADER_OFFSET && r.bottom <= window.innerHeight
 }
 
-const scrollRowToCenter = (el) => {
-	el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-}
-
-const scrollElToTop = (el) => {
-	if (!el) return
-	const y = el.getBoundingClientRect().top + window.scrollY - HEADER_OFFSET
-	window.scrollTo({ top: Math.max(y, 0), behavior: 'smooth' })
+// Calls back once scrolling stops. Scroll time varies with distance and browser,
+// so watch the position rather than guess a delay. Returns a cancel function.
+function onScrollSettled(callback) {
+	const start = performance.now()
+	let lastY = window.scrollY
+	let lastMoved = start
+	let frame = requestAnimationFrame(function check() {
+		const now = performance.now()
+		if (window.scrollY !== lastY) {
+			lastY = window.scrollY
+			lastMoved = now
+		}
+		if (now - lastMoved >= SCROLL_SETTLED_MS || now - start >= SCROLL_MAX_WAIT_MS) {
+			callback()
+		} else {
+			frame = requestAnimationFrame(check)
+		}
+	})
+	return () => cancelAnimationFrame(frame)
 }
 
 export default function PlaylistView({ show, tracks, djNode, djName }) {
@@ -110,7 +122,7 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 	const [coverMap, setCoverMap] = useState(new Map())
 
 	// Element refs so a click can scroll its counterpart into view first.
-	const gridWrapperRef = useRef(null)
+	const gridRef = useRef(null) // AlbumArtGrid's { revealTile }
 	const rowElsRef = useRef(new Map()) // rowId -> <tr> element
 
 	useEffect(() => {
@@ -162,8 +174,7 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 	const [sparkle, setSparkle] = useState({ key: null, nonce: 0 })
 	const shimmerTimer = useRef(null)
 	const sparkleTimer = useRef(null)
-	const deferShimmerTimer = useRef(null)
-	const deferSparkleTimer = useRef(null)
+	const cancelPendingRef = useRef(null) // cancels a highlight awaiting its scroll
 
 	const triggerShimmer = (key) => {
 		setShimmer((s) => ({ key, nonce: s.nonce + 1 }))
@@ -185,46 +196,42 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 
 	useEffect(
 		() => () => {
-			;[shimmerTimer, sparkleTimer, deferShimmerTimer, deferSparkleTimer].forEach(
-				(r) => {
-					if (r.current) clearTimeout(r.current)
-				}
-			)
+			;[shimmerTimer, sparkleTimer].forEach((r) => {
+				if (r.current) clearTimeout(r.current)
+			})
+			cancelPendingRef.current?.()
 		},
 		[]
 	)
 
-	// Clicking an album tile: if none of that album's rows are on screen, scroll
-	// the first one to the center of the viewport, then shimmer.
-	const handleAlbumClick = (key) => {
-		const els = []
-		visibleTracks.forEach((t, i) => {
-			if (albumKey(t) === key) {
-				const el = rowElsRef.current.get(t.ID ?? i)
-				if (el) els.push(el)
-			}
-		})
-
-		if (els.length > 0 && !els.some(isOnScreen)) {
-			scrollRowToCenter(els[0])
-			if (deferShimmerTimer.current) clearTimeout(deferShimmerTimer.current)
-			deferShimmerTimer.current = setTimeout(() => triggerShimmer(key), SCROLL_SETTLE_MS)
-		} else {
-			triggerShimmer(key)
+	// Highlight something that may be off screen: if none of the candidate elements
+	// is fully in view, bring the first to the center and wait for the scroll to
+	// finish, so the animation isn't over before it can be seen.
+	const bringIntoViewThen = (els, highlight) => {
+		cancelPendingRef.current?.()
+		cancelPendingRef.current = null
+		if (els.length === 0) return
+		if (els.some(isFullyOnScreen)) {
+			highlight()
+			return
 		}
+		els[0].scrollIntoView({ behavior: 'smooth', block: 'center' })
+		cancelPendingRef.current = onScrollSettled(highlight)
 	}
 
-	// Clicking a track row: if the album grid isn't on screen, scroll it to the
-	// top of the viewport, then sparkle the album's tile.
+	// Clicking an album tile shimmers that album's rows.
+	const handleAlbumClick = (key) => {
+		const els = visibleTracks
+			.map((t, i) => (albumKey(t) === key ? rowElsRef.current.get(t.ID ?? i) : null))
+			.filter(Boolean)
+		bringIntoViewThen(els, () => triggerShimmer(key))
+	}
+
+	// Clicking a track row sparkles its album's tile. Albums without a cover have
+	// no tile, so nothing happens.
 	const handleRowClick = (key) => {
-		const gridEl = gridWrapperRef.current
-		if (gridEl && !isOnScreen(gridEl)) {
-			scrollElToTop(gridEl)
-			if (deferSparkleTimer.current) clearTimeout(deferSparkleTimer.current)
-			deferSparkleTimer.current = setTimeout(() => triggerSparkle(key), SCROLL_SETTLE_MS)
-		} else {
-			triggerSparkle(key)
-		}
+		const tile = gridRef.current?.revealTile(key)
+		bringIntoViewThen(tile ? [tile] : [], () => triggerSparkle(key))
 	}
 
 	return (
@@ -257,8 +264,9 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 					</div>
 
 					{albums.length > 0 && (
-						<div ref={gridWrapperRef} className="w-full min-w-0 flex-1">
+						<div className="w-full min-w-0 flex-1">
 							<AlbumArtGrid
+								ref={gridRef}
 								albums={albums}
 								onAlbumClick={handleAlbumClick}
 								sparkleKey={sparkle.key}
@@ -361,6 +369,11 @@ export default function PlaylistView({ show, tracks, djNode, djName }) {
 							})}
 						</tbody>
 					</table>
+					{/* Album is hidden below sm (see STACKED_GRID); most phones pass
+					    that width when turned sideways. */}
+					<p className="mt-6 text-center text-sm text-neutral-400 sm:hidden">
+						Turn sideways to show album info
+					</p>
 				</div>
 			)}
 		</>

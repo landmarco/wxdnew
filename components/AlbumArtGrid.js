@@ -2,10 +2,22 @@
 // unique album. Clicking a tile asks the parent to highlight that album's rows;
 // when the parent marks an album as the sparkle target, the matching tile briefly
 // twinkles. Tiles and rows are matched by the album `key` ("artist|album").
+//
+// On phones a long grid starts collapsed: three full rows, then a sliver of the
+// fourth under an "Expand" button that reveals the rest.
 
-import { useMemo } from 'react'
+import { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { IoIosArrowDown } from 'react-icons/io'
 
 const FILLER_IMAGE = '/CD_1_Filler.jpg'
+
+// Phones, upright (below Tailwind's md) or sideways (wide but very short).
+const PHONE_QUERY = '(max-width: 767px), (orientation: landscape) and (max-height: 500px)'
+
+// Collapsed grids show this many full rows, plus PEEK of the next one.
+const FULL_ROWS = 3
+const PEEK = 0.6
 
 // Glyphs the twinkle draws from; each sparkle picks one at random.
 const SPARKLE_GLYPHS = ['✦', '✧', '✶', '✸', '★', '❋']
@@ -57,26 +69,106 @@ function makeSparkles() {
 	return sparkles
 }
 
-export default function AlbumArtGrid({ albums, onAlbumClick, sparkleKey, sparkleNonce }) {
+// The ref exposes revealTile(key); see below.
+const AlbumArtGrid = forwardRef(function AlbumArtGrid(
+	{ albums, onAlbumClick, sparkleKey, sparkleNonce },
+	ref
+) {
 	// One randomized pattern per trigger (the nonce changes on every click),
 	// reused by whichever tile is currently sparkling. sparkleNonce is the cache
 	// key on purpose even though makeSparkles doesn't read it.
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	const sparkles = useMemo(() => makeSparkles(), [sparkleNonce])
 
-	if (!albums || albums.length === 0) return null
+	const gridRef = useRef(null)
+	const tileElsRef = useRef(new Map()) // album key -> tile element
+	const [expanded, setExpanded] = useState(false)
+	// { isPhone, cols, tile, gap }, or null until measured. The column count comes
+	// from CSS auto-fill, so it has to be read back from the rendered grid.
+	const [layout, setLayout] = useState(null)
+	const hasAlbums = !!albums?.length
 
-	return (
+	// A layout effect so the collapsed grid is in place before the first paint.
+	useLayoutEffect(() => {
+		const el = gridRef.current
+		if (!el) return
+		const mq = window.matchMedia(PHONE_QUERY)
+		const measure = () => {
+			const style = getComputedStyle(el)
+			const tracks = style.gridTemplateColumns.split(' ')
+			setLayout({
+				isPhone: mq.matches,
+				cols: tracks.length,
+				tile: parseFloat(tracks[0]) || 0,
+				gap: parseFloat(style.columnGap) || 0,
+			})
+		}
+		measure()
+		const observer = new ResizeObserver(measure)
+		observer.observe(el)
+		mq.addEventListener('change', measure)
+		return () => {
+			observer.disconnect()
+			mq.removeEventListener('change', measure)
+		}
+	}, [hasAlbums])
+
+	// Four rows or fewer always show in full.
+	const collapsed =
+		hasAlbums &&
+		!!layout?.isPhone &&
+		!expanded &&
+		albums.length > layout.cols * (FULL_ROWS + 1)
+	const fullyShown = collapsed ? layout.cols * FULL_ROWS : Infinity
+
+	// Returns the album's tile, first expanding the grid if the tile is tucked
+	// away. flushSync so the grid is at its final height before the caller
+	// measures or scrolls to the tile. Undefined if the album has no cover.
+	useImperativeHandle(ref, () => ({
+		revealTile(key) {
+			const index = albums?.findIndex((a) => a.key === key) ?? -1
+			if (index >= fullyShown) flushSync(() => setExpanded(true))
+			return tileElsRef.current.get(key)
+		},
+	}))
+
+	if (!hasAlbums) return null
+
+	// Nothing until measured, and only the rows in view while collapsed, so phones
+	// don't download covers they aren't showing.
+	const shownAlbums = !layout
+		? []
+		: collapsed
+			? albums.slice(0, layout.cols * (FULL_ROWS + 1))
+			: albums
+	const peekHeight = collapsed ? layout.tile * PEEK : 0
+
+	const grid = (
 		<div
+			ref={gridRef}
 			className="grid gap-1"
-			style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(123px, 1fr))' }}
+			style={{
+				gridTemplateColumns: 'repeat(auto-fill, minmax(123px, 1fr))',
+				// Cut off only the bottom edge: plain overflow-hidden would also clip
+				// the sparkles that spill past the other three.
+				...(collapsed && {
+					height: FULL_ROWS * (layout.tile + layout.gap) + peekHeight,
+					clipPath: 'inset(-100px -100px 0 -100px)',
+				}),
+			}}
 		>
-			{albums.map((album) => {
+			{shownAlbums.map((album, i) => {
 				const sparkling = sparkleKey === album.key
 				return (
 					<button
 						key={album.key}
+						ref={(el) => {
+							if (el) tileElsRef.current.set(album.key, el)
+							else tileElsRef.current.delete(album.key)
+						}}
 						type="button"
+						// The peeking row sits under the Expand button.
+						tabIndex={i >= fullyShown ? -1 : undefined}
 						onClick={() => onAlbumClick(album.key)}
 						aria-label={`Highlight tracks from ${album.album}`}
 						title={`${album.artist} — ${album.album}`}
@@ -119,4 +211,25 @@ export default function AlbumArtGrid({ albums, onAlbumClick, sparkleKey, sparkle
 			})}
 		</div>
 	)
-}
+
+	return (
+		<div className="relative">
+			{grid}
+			{collapsed && (
+				<button
+					type="button"
+					onClick={() => setExpanded(true)}
+					aria-label={`Expand to show all ${albums.length} album covers`}
+					// 1px over, so rounding can't leave a sliver of art below it.
+					style={{ height: peekHeight + 1 }}
+					className="kallisto absolute inset-x-0 -bottom-px z-30 flex items-center justify-center gap-2 bg-gradient-to-b from-neutral-900/50 to-neutral-900 text-lg text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e0ff05]"
+				>
+					Expand
+					<IoIosArrowDown size={20} aria-hidden="true" />
+				</button>
+			)}
+		</div>
+	)
+})
+
+export default AlbumArtGrid
