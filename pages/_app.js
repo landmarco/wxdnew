@@ -34,6 +34,18 @@ const App = ({Component, pageProps}) => {
 			Router.events.off('routeChangeComplete', handleRouteChange)
 		}
 	}, [])
+	// Pages that set `standalone` (the pop-out player) render without any site
+	// chrome, and on the 320 kbps stream.
+	if (Component.standalone) {
+		return (
+			<PostHogProvider client={posthog}>
+				<AudioProvider isPopOut>
+					<Component {...pageProps} />
+				</AudioProvider>
+			</PostHogProvider>
+		)
+	}
+
 	return (
 		<PostHogProvider client={posthog}>
 			<AudioProvider>

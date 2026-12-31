@@ -9,6 +9,7 @@ import photo from '../images/logo.png'
 import Image from 'next/image'
 import VinylPlayer from '../components/homepage/VinylPlayer'
 import MobileVinylPlayer from '../components/homepage/MobileVinylPlayer'
+import PopOutPlayerLink from '../components/homepage/PopOutPlayerLink'
 import TodaySchedule from '../components/homepage/TodaySchedule'
 import StokedShows from "../components/homepage/StokedShows"
 import NowPlayingHeader from '../components/listenpage/NowPlayingHeader'
@@ -77,6 +78,7 @@ export default function Home(props) {
 								<div className="flex flex-col items-stretch gap-0 flex-[1]">
 									<NowPlayingHeader currentPlaylist={currentPlaylist} />
 									<VinylPlayer />
+									<PopOutPlayerLink className="-mt-[4%]" />
 							</div>
 							</div>
 						</div>
@@ -89,6 +91,7 @@ export default function Home(props) {
 				<div className="flex flex-col items-center gap-0 w-full">
 					<NowPlayingHeader currentPlaylist={currentPlaylist} />
 					<MobileVinylPlayer />
+					<PopOutPlayerLink className="mt-4" />
 				</div>
 				<TodaySchedule schedule={schedule} />
 			</div>

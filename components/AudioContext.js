@@ -101,9 +101,16 @@ const MIN_CATCHUP_S = 1
 // actually let us skip forward.
 const RESUME_REJOIN_THRESHOLD_S = 5
 
-export const AudioProvider = ({ children }) => {
+// The site's tabs and the pop-out player (pages/player) are separate players, so
+// they tell each other when they start and the other side pauses. Messages are
+// just who started: 'popout' or 'site'.
+const PLAYER_CHANNEL = 'wxdu-player'
+
+// isPopOut marks the pop-out player, which starts on the 320 kbps stream. Fixed
+// for the life of the provider.
+export const AudioProvider = ({ children, isPopOut = false }) => {
     const [isPlaying, setIsPlaying] = useState(false)
-    const [isHighQuality, setIsHighQuality] = useState(false)
+    const [isHighQuality, setIsHighQuality] = useState(isPopOut)
     // True when we want to be playing but no audio is actually flowing (a stalled
     // connection mid-stream) and we're trying to rejoin. Drives the UI's
     // "RECONNECTING" overlay.
@@ -142,7 +149,7 @@ export const AudioProvider = ({ children }) => {
     // audio actually resuming. -1 means "(re)loaded, awaiting a fresh baseline".
     const lastTimeRef = useRef(-1)
     // The URL the active element should be playing (follows quality changes).
-    const currentSrcRef = useRef(STREAM_LOW)
+    const currentSrcRef = useRef(isPopOut ? STREAM_HIGH : STREAM_LOW)
     // Wall-clock time the listener last paused, so on resume we can tell how far
     // behind live we are and whether the buffer can catch us up on its own.
     const pausedAtRef = useRef(0)
@@ -164,6 +171,10 @@ export const AudioProvider = ({ children }) => {
     // 0 means no attempt is outstanding.
     const playAttemptAtRef = useRef(0)
 
+    const channelRef = useRef(null)
+    // See PLAYER_CHANNEL.
+    const announceStart = () => channelRef.current?.postMessage(isPopOut ? 'popout' : 'site')
+
     const markInternalPause = () => {
         internalPauseUntilRef.current = Date.now() + INTERNAL_PAUSE_WINDOW_MS
     }
@@ -171,7 +182,7 @@ export const AudioProvider = ({ children }) => {
     const getActive = () => (activeId === 'a' ? audioARef.current : audioBRef.current)
     const getInactive = () => (activeId === 'a' ? audioBRef.current : audioARef.current)
 
-    // Make sure the active element starts out pointed at the low-quality stream.
+    // Make sure the active element starts out pointed at the initial stream.
     useEffect(() => {
         const active = activeId === 'a' ? audioARef.current : audioBRef.current
         if (active && !active.getAttribute('src')) {
@@ -275,6 +286,7 @@ export const AudioProvider = ({ children }) => {
             lastTimeRef.current = -1
             playAttemptAtRef.current = 0
             setIsStalled(false)
+            setIsPreloading(false)
             setIsPlaying(false)
             audio.pause()
             audio.removeAttribute('src')
@@ -640,6 +652,11 @@ export const AudioProvider = ({ children }) => {
             next.removeEventListener('error', onError)
         }
         const onReady = () => {
+            // Paused while this was connecting: drop it rather than play it.
+            if (!wantsToPlayRef.current) {
+                onError()
+                return
+            }
             cleanup()
             const old = getActive()
             // Unmute the fresh stream and promote it to active; its listeners
@@ -678,6 +695,27 @@ export const AudioProvider = ({ children }) => {
         settleTimer = setTimeout(onError, STARTUP_TIMEOUT_MS)
     }
 
+    // Stop listening. Goes by what the listener wants as well as what the element
+    // is doing: mid-reconnect nothing is playing, but a retry is on its way.
+    // No-op when already stopped.
+    const pausePlayback = () => {
+        const audio = getActive()
+        if (!audio || (!isPlaying && !wantsToPlayRef.current)) return
+        wantsToPlayRef.current = false
+        pausedAtRef.current = Date.now()
+        // Explicit user pause: drop the stalled/overlay state and reset the
+        // watchdog clock so it doesn't police a deliberately-paused stream.
+        setIsStalled(false)
+        lastProgressAtRef.current = 0
+        lastTimeRef.current = -1
+        reconnectAttemptsRef.current = 0
+        droppedAtRef.current = 0
+        playAttemptAtRef.current = 0
+        audio.pause()
+    }
+    const pausePlaybackRef = useRef(pausePlayback)
+    pausePlaybackRef.current = pausePlayback
+
     const togglePlayPause = () => {
         const audio = getActive()
         if (!audio) return
@@ -689,18 +727,9 @@ export const AudioProvider = ({ children }) => {
         }
 
         if (isPlaying) {
-            wantsToPlayRef.current = false
-            pausedAtRef.current = Date.now()
-            // Explicit user pause: drop the stalled/overlay state and reset the
-            // watchdog clock so it doesn't police a deliberately-paused stream.
-            setIsStalled(false)
-            lastProgressAtRef.current = 0
-            lastTimeRef.current = -1
-            reconnectAttemptsRef.current = 0
-            droppedAtRef.current = 0
-            playAttemptAtRef.current = 0
-            audio.pause()
+            pausePlayback()
         } else {
+            announceStart()
             wantsToPlayRef.current = true
             lastProgressAtRef.current = 0 // startup grace until 'playing' fires
             // ...but a bounded one: this is the deadline the watchdog measures
@@ -715,6 +744,9 @@ export const AudioProvider = ({ children }) => {
             droppedAtRef.current = 0
             if (!audio.getAttribute('src')) {
                 // Cold start: nothing buffered, just point at the stream and play.
+                // startWarming ignores loads the listener asked for, so show the
+                // warm-up here; canplay/playing clears it as usual.
+                setIsPreloading(true)
                 audio.src = currentSrcRef.current
                 audio.play().catch(onPlayReject)
             } else {
@@ -786,6 +818,23 @@ export const AudioProvider = ({ children }) => {
     const setHighQualityRef = useRef(null)
     const isHighQualityRef = useRef(isHighQuality)
     isHighQualityRef.current = isHighQuality
+
+    // See PLAYER_CHANNEL.
+    useEffect(() => {
+        if (!('BroadcastChannel' in window)) return
+        const channel = new BroadcastChannel(PLAYER_CHANNEL)
+        channelRef.current = channel
+        channel.onmessage = ({ data }) => {
+            if (data === (isPopOut ? 'site' : 'popout')) pausePlaybackRef.current()
+        }
+        // The pop-out starts playing on open, before this channel exists.
+        if (isPopOut) announceStart()
+        return () => {
+            channelRef.current = null
+            channel.close()
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isPopOut])
 
     // Global hotkeys: "k" toggles play/pause (like YouTube); "r" drops the buffer
     // and rejoins the live edge; "e" toggles the 320 kbps stream (like clicking the
@@ -869,6 +918,16 @@ export const AudioProvider = ({ children }) => {
         const onReady = () => {
             cleanup()
             const old = getActive()
+            // Paused while this was connecting: don't start playing again, just
+            // leave the target bitrate armed for the next play.
+            if (!wantsToPlayRef.current) {
+                next.removeAttribute('src')
+                next.load()
+                next.muted = false
+                old.src = targetUrl
+                setQualitySwitch(null)
+                return
+            }
             // Unmute the freshly-buffered target and promote it to active; its
             // listeners re-attach via the activeId effect.
             next.muted = false
@@ -910,6 +969,7 @@ export const AudioProvider = ({ children }) => {
         // active element alone — it keeps playing the current bitrate until the
         // cut.)
         if (!wantsToPlayRef.current) {
+            announceStart()
             wantsToPlayRef.current = true
             lastProgressAtRef.current = 0
             lastTimeRef.current = -1
@@ -934,7 +994,7 @@ export const AudioProvider = ({ children }) => {
     setHighQualityRef.current = setHighQuality
 
     return (
-        <AudioContext.Provider value={{ isPlaying, isStalled, isRejoining, isPreloading, qualitySwitch, togglePlayPause, rejoinLive, isHighQuality, setHighQuality }}>
+        <AudioContext.Provider value={{ isPlaying, isStalled, isRejoining, isPreloading, qualitySwitch, togglePlayPause, pausePlayback, rejoinLive, isHighQuality, setHighQuality }}>
             {/* preload="auto" is explicit: keep the active element's stream warm so
                 the first play is instant, rather than depending on the browser's
                 default preload behavior (which varies). The idle element has no src

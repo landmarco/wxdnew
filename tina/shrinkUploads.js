@@ -19,6 +19,7 @@
 // If a future version restructures this, the guard below means uploads keep
 // working — they just stop being resized.
 import {TinaMediaStore} from 'tinacms'
+import {makeSticker, isStickerFolder} from './makeSticker.js'
 
 // Matches the 2x ceiling documented in CLAUDE.md: the widest a Tina-managed
 // image ever renders is a blog cover (~668 CSS px in the square preview grid),
@@ -81,7 +82,9 @@ if (TinaMediaStore && !TinaMediaStore.prototype.__wxduShrinkPatched) {
 		const shrunk = await Promise.all(
 			media.map(async (item) => ({
 				...item,
-				file: await shrinkImageFile(item.file),
+				file: await (isStickerFolder(item.directory)
+					? makeSticker(item.file)
+					: shrinkImageFile(item.file)),
 			}))
 		)
 		return originalPersist.call(this, shrunk)

@@ -1,0 +1,54 @@
+{
+  "stickers": [
+    {
+      "image": "/uploads/stickers/circle.webp",
+      "label": "WXDU record",
+      "width": 12
+    },
+    {
+      "image": "/uploads/stickers/bumper.webp",
+      "label": "WXDU bumper",
+      "width": 19
+    },
+    {
+      "image": "/uploads/stickers/tower.webp",
+      "label": "radio tower",
+      "width": 11
+    },
+    {
+      "image": "/uploads/stickers/bolt.webp",
+      "label": "lightning bolt WXDU",
+      "width": 9.5
+    },
+    {
+      "image": "/uploads/stickers/rat.webp",
+      "label": "cool rats listen to WXDU",
+      "width": 16
+    },
+    {
+      "image": "/uploads/stickers/otto.webp",
+      "label": "Otto, best DJ of the month",
+      "width": 13
+    },
+    {
+      "image": "/uploads/stickers/emerald.webp",
+      "label": "emerald",
+      "width": 10
+    },
+    {
+      "image": "/uploads/stickers/cuckoo.webp",
+      "label": "Who's Got the Cuckoo?!",
+      "width": 15
+    },
+    {
+      "image": "/uploads/stickers/outthere.webp",
+      "label": "Out There a Minute",
+      "width": 13
+    },
+    {
+      "image": "/uploads/stickers/duu.webp",
+      "label": "DUU",
+      "width": 13
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+const plugin = require('tailwindcss/plugin')
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
 	content: [
@@ -17,5 +19,12 @@ module.exports = {
 			},
 		},
 	},
-	plugins: [require('@tailwindcss/typography')],
+	plugins: [
+		require('@tailwindcss/typography'),
+		// Window shapes of the pop-out player; see pages/player.
+		plugin(({addVariant}) => {
+			addVariant('player-wide', '@media (min-aspect-ratio: 2/1), (min-aspect-ratio: 3/2) and (min-width: 900px)')
+			addVariant('player-tall', '@media (max-aspect-ratio: 3/4)')
+		}),
+	],
 }
