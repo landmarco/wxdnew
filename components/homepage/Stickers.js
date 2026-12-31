@@ -7,10 +7,10 @@ import {
   isHidden,
   isOnDeck,
   loadMask,
+  nudge,
   placeSticker,
   removeSticker,
   resetStickers,
-  settle,
   slideOut,
   stickerWidth,
   updateSticker,
@@ -27,7 +27,8 @@ import StickerTrimmer, { MAT_CENTRE, clampToMat } from './StickerTrimmer'
 //   <StickerDeck board={board} />    before the record in the markup
 //   <StickerTools board={board} />   last: sticker in hand, box, editor
 //
-// Dropping a sticker off the turntable, or completely under the record, peels it.
+// Stickers can hang over the turntable's edge, where they're cut off from view.
+// Dropping one more than half way over, or completely out of sight, peels it.
 
 // Pointer travel (px) before a press counts as a drag rather than a click.
 const DRAG_THRESHOLD = 4
@@ -70,8 +71,8 @@ export function useStickerBoard() {
   const onMat = placed.find((s) => s.id === mat?.id)
 
   const putOnMat = (id, position = MAT_CENTRE) => {
-    // Trimming can leave a sticker too small to show from where it was.
-    if (onMat && onMat.id !== id && isHidden(settle(onMat))) placeSticker(slideOut(onMat))
+    // Trimming can leave a sticker with nothing showing from where it was.
+    if (onMat && onMat.id !== id && (isHidden(onMat) || !isOnDeck(onMat))) placeSticker(slideOut(onMat))
     setMat(id && { id, ...clampToMat(position) })
   }
 
@@ -101,7 +102,7 @@ export function useStickerBoard() {
       if (!current && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD) return
       const p = toDeck(ev)
       current = { ...sticker, x: p.x + offset.x, y: p.y + offset.y }
-      const kept = contains(matRef.current, ev) || (isOnDeck(current) && !isHidden(settle(current)))
+      const kept = contains(matRef.current, ev) || (isOnDeck(current) && !isHidden(current))
       setDrag({ ...current, peeling: !kept })
     }
     const onEnd = (ev) => {
@@ -120,8 +121,7 @@ export function useStickerBoard() {
         return
       }
       if (current.id === mat?.id) setMat(null)
-      const landed = settle(current)
-      if (isOnDeck(current) && !isHidden(landed)) placeSticker(landed)
+      if (isOnDeck(current) && !isHidden(current)) placeSticker(current)
       else removeSticker(current.id)
     }
     stopDragRef.current = trackPointer(pointerId, { onMove, onEnd })
@@ -137,7 +137,7 @@ function handleKeyDown(e, sticker) {
     // Keep going if a step lands under the record, so arrows can cross it.
     let next = sticker
     for (let i = 0; i < 60; i++) {
-      const step = settle({ ...next, x: next.x + dx, y: next.y + dy })
+      const step = nudge(next, dx, dy)
       if (step.x === next.x && step.y === next.y) return
       next = step
       if (!isHidden(next)) {
@@ -172,10 +172,12 @@ function gridFor(count, aspect) {
   }
 }
 
+// `style` places the turntable surface. Stickers are clipped to it; pass a clipPath
+// if the visible turntable is a different size.
 export function StickerDeck({ board, style }) {
   const { placed, view, drag, onMat, putOnMat, startDrag } = board
   return (
-    <div data-no-swipe className="pointer-events-none absolute isolate" style={style}>
+    <div data-no-swipe className="pointer-events-none absolute isolate" style={{ clipPath: 'inset(0)', ...style }}>
       {placed.map(
         (s) =>
           s.id !== onMat?.id && (
@@ -190,7 +192,7 @@ export function StickerDeck({ board, style }) {
               // Stays mounted but invisible while in hand (StickerTools draws it):
               // removing the pressed element would end a touch drag.
               className={`absolute cursor-grab touch-none select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${drag?.id === s.id ? 'opacity-0' : ''}`}
-              style={{ ...stickerStyle(settle(s)), filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.4))' }}
+              style={{ ...stickerStyle(s), filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.4))' }}
             >
               <StickerArt sticker={s} />
             </button>

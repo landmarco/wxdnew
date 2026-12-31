@@ -12,7 +12,15 @@ import Disc from './DiscIcon'
 
 // The turntable surface, where stickers go: the same patch of the artwork as
 // VinylPlayer's DECK, so a sticker sits in the same spot on both.
-const ARTWORK_DECK = { left: '14.45%', top: '12.42%', width: '81.34%', height: '75.34%' }
+const ARTWORK_DECK = {
+  left: '14.45%',
+  top: '12.42%',
+  width: '81.34%',
+  height: '75.34%',
+  // The gray backdrop here is a little bigger than that patch, so show stickers
+  // right up to its edges.
+  clipPath: 'inset(-1.42% -3.54% 0.33% -3.37%)',
+}
 
 // Mobile-only vinyl player: turntable stacked on top, text panel + button below,
 // per the "Mobile Vinyl Player" Figma layout (node 8:2).
