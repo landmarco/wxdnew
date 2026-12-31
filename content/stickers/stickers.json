@@ -49,6 +49,11 @@
       "image": "/uploads/stickers/duu.webp",
       "label": "DUU",
       "width": 13
+    },
+    {
+      "image": "/uploads/stickers/wxdu-schedule.webp",
+      "label": "fall 2026 schedule",
+      "width": 19
     }
   ]
 }
