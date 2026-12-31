@@ -2,7 +2,8 @@ import {defineConfig, defineSchema} from 'tinacms'
 
 // Side-effect import: patches Tina's media store to downscale images in the
 // browser before they're uploaded. See tina/shrinkUploads.js for why it's done
-// this way rather than via loadCustomStore.
+// this way rather than via loadCustomStore. Uploads to the stickers folder are cut
+// into stickers there too.
 import './shrinkUploads.js'
 
 // Adds the "Schedule" screen to the admin sidebar: the /fix-schedule-grid
@@ -15,6 +16,7 @@ import collectionArchive from './collections/archive.js'
 import collectionCategory from './collections/category.js'
 import collectionContacts from './collections/contacts.js'
 import collectionSchedule from './collections/schedule.js'
+import collectionStickers from './collections/stickers.js'
 
 const schema = defineSchema({
 	collections: [
@@ -24,6 +26,7 @@ const schema = defineSchema({
 		collectionCategory,
 		collectionContacts,
 		collectionSchedule,
+		collectionStickers,
 	],
 })
 

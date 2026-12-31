@@ -9,6 +9,7 @@ import LastPlayed from '@/components/listenpage/LastPlayed'
 import TodayShows from '@/components/listenpage/TodayShows'
 import VinylPlayer from "@/components/homepage/VinylPlayer";
 import MobileVinylPlayer from "@/components/homepage/MobileVinylPlayer";
+import PopOutPlayerLink from "@/components/homepage/PopOutPlayerLink";
 import { useAudio } from "@/components/AudioContext";
 import TwitchTakeover from "@/components/homepage/TwitchTakeover";
 
@@ -33,6 +34,7 @@ export default function Listen() {
                     </div>
                     <div className="w-2/3">
                         <VinylPlayer />
+                        <PopOutPlayerLink className="-mt-[4%]" />
                     </div>
                 </div>
                 {/* Mobile: current show info stacked above the vinyl player.
@@ -41,6 +43,7 @@ export default function Listen() {
                     <NowPlayingHeader currentPlaylist={currentPlaylist} />
                     <div className="mt-4">
                         <MobileVinylPlayer />
+                        <PopOutPlayerLink className="mt-4" />
                     </div>
                 </div>
             </div>

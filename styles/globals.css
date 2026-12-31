@@ -403,3 +403,55 @@ body::-webkit-scrollbar-thumb {
     font-weight: 700;
     font-style: italic;
 }
+
+/* The sticker editor's size slider (StickerTrimmer.js), drawn as a ruler. */
+.sticker-ruler {
+	appearance: none;
+	margin: 0;
+	cursor: grab;
+	border: 1px solid #5b3d1e;
+	background:
+		repeating-linear-gradient(90deg, #2a1717 0 1px, transparent 1px 10%) 0 0 / 100% 55% no-repeat,
+		repeating-linear-gradient(90deg, #2a1717 0 1px, transparent 1px 2.5%) 0 0 / 100% 30% no-repeat,
+		#f0d27a;
+}
+.sticker-ruler:disabled {
+	cursor: default;
+}
+.sticker-ruler:focus-visible {
+	outline: 2px solid #2563eb;
+}
+.sticker-ruler::-webkit-slider-thumb {
+	appearance: none;
+	height: 1.1rem;
+	width: 0.6rem;
+	border: 1px solid #000;
+	border-radius: 2px;
+	background: #e5254b;
+}
+.sticker-ruler::-moz-range-thumb {
+	height: 1rem;
+	width: 0.5rem;
+	border: 1px solid #000;
+	border-radius: 2px;
+	background: #e5254b;
+}
+.sticker-ruler:disabled::-webkit-slider-thumb {
+	visibility: hidden;
+}
+.sticker-ruler:disabled::-moz-range-thumb {
+	visibility: hidden;
+}
+
+/* A piece sliced off a sticker, falling away. Uses translate/rotate because the
+   sticker's own placement is in transform. */
+.sticker-offcut {
+	animation: sticker-offcut 0.7s ease-in forwards;
+}
+@keyframes sticker-offcut {
+	to {
+		translate: 12px 60px;
+		rotate: 25deg;
+		opacity: 0;
+	}
+}

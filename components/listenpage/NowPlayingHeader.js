@@ -7,7 +7,10 @@ import FitText from '../homepage/FitText';
 import { useAudio } from '../AudioContext';
 import { showTitleOrDefault } from '@/lib/showFormat';
 
-export default function NowPlayingHeader({ currentPlaylist = {}, forceMobile = false }) {
+// `standalone` is for the pop-out player: always the compact card, with links
+// that open in a new tab and no click-through to /listen, since navigating the
+// pop-out itself would cut off the stream.
+export default function NowPlayingHeader({ currentPlaylist = {}, standalone = false }) {
     const router = useRouter();
     const goToListen = () => router.push("/listen");
     // same play state VinylPlayer uses, so this CD spins/stops in lockstep with it
@@ -23,6 +26,22 @@ export default function NowPlayingHeader({ currentPlaylist = {}, forceMobile = f
         },
     };
 
+    const linkProps = standalone ? { target: "_blank", rel: "noreferrer" } : stopCardNav;
+    const cardProps = standalone
+        ? {}
+        : {
+              role: "button",
+              tabIndex: 0,
+              "aria-label": "Go to listen page",
+              onClick: goToListen,
+              onKeyDown: (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      goToListen();
+                  }
+              },
+          };
+
     const show = currentPlaylist.show || {};
     const dj = currentPlaylist.dj || {};
 
@@ -35,36 +54,27 @@ export default function NowPlayingHeader({ currentPlaylist = {}, forceMobile = f
     const djId = dj.ID ?? show.userID;
 
     const djLink = djId && djname ? (
-        <Link href={`/dj/?id=${djId}`} legacyBehavior={false} className="underline hover:no-underline" {...stopCardNav}>
+        <Link href={`/dj/?id=${djId}`} legacyBehavior={false} className="underline hover:no-underline" {...linkProps}>
             {djname}
         </Link>
     ) : djname;
 
     const showLink = title ? (
-        <Link href="/current/" legacyBehavior={false} className="underline hover:no-underline" {...stopCardNav}>
+        <Link href="/current/" legacyBehavior={false} className="underline hover:no-underline" {...linkProps}>
             {title}
         </Link>
     ) : title;
 
     const exploreLink = (
-        <Link href="/previous-shows/" legacyBehavior={false} className="underline hover:no-underline" {...stopCardNav}>
+        <Link href="/previous-shows/" legacyBehavior={false} className="underline hover:no-underline" {...linkProps}>
             explore any past show
         </Link>
     );
 
     return (
         <div
-            className="w-full cursor-pointer select-none focus:outline-none focus-visible:outline-none"
-            role="button"
-            tabIndex={0}
-            aria-label="Go to listen page"
-            onClick={goToListen}
-            onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    goToListen();
-                }
-            }}
+            className={`w-full select-none focus:outline-none focus-visible:outline-none ${standalone ? "" : "cursor-pointer"}`}
+            {...cardProps}
         >
             {/* Desktop. Capped at its design width (max-w-[36rem]) so it stops stretching
                 on 2K/4K monitors and sits left-aligned in its half of the header, with empty
@@ -72,7 +82,7 @@ export default function NowPlayingHeader({ currentPlaylist = {}, forceMobile = f
                 text box stays a fixed height, so FitText's min font size eventually can't fit
                 two lines and the text clips. Only the card is capped — the vinyl player below
                 (a separate sibling) still fills the full column width. */}
-            <div className={`relative w-full max-w-[36rem] overflow-hidden rounded-[5px] shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] ${forceMobile ? "hidden" : "hidden lg:block"}`}>
+            <div className={`relative w-full max-w-[36rem] overflow-hidden rounded-[5px] shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] ${standalone ? "hidden" : "hidden lg:block"}`}>
                 <img alt="" className="absolute inset-0 h-full w-full object-cover" src="/nowplaying/desktop-bg-gradient.webp" />
                 <div className="relative px-3 pt-3 pb-3">
                     <h1 className="bitcount pl-5 text-[clamp(1.75rem,3.5vw,2.75rem)] leading-tight text-white">Now Playing</h1>
@@ -117,7 +127,7 @@ export default function NowPlayingHeader({ currentPlaylist = {}, forceMobile = f
             {/* Mobile: capped at the same max-w as MobileVinylPlayer (mx-auto w-full
                 max-w-[35rem]) so the two widgets always line up edge-to-edge, regardless
                 of how wide the parent container is on a given page. */}
-            <div className={`relative mx-auto w-full max-w-[35rem] overflow-hidden rounded-[5px] text-center shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] ${forceMobile ? "" : "lg:hidden"}`}>
+            <div className={`relative mx-auto w-full max-w-[35rem] overflow-hidden rounded-[5px] text-center shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] ${standalone ? "" : "lg:hidden"}`}>
                 <img alt="" className="absolute inset-0 h-full w-full object-cover" src="/nowplaying/mobile-bg-gradient.webp" />
                 <div className="relative px-1 pt-2 pb-2">
                     <h1 className="bitcount text-[clamp(1.35rem,6.5vw,2rem)] leading-tight text-white">Now Playing</h1>

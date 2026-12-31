@@ -30,6 +30,7 @@ const EXCLUDE = [
 	/^\/admin\//,
 	/^\/fix-schedule-grid\//,
 	/^\/404\//,
+	/^\/player\//, // pop-out window; noindex rather than robots.txt
 ]
 
 function findIndexFiles(dir, acc = []) {

@@ -1,36 +1,28 @@
 /* eslint-disable @next/next/no-img-element -- the turntable layers are absolutely
    positioned by percentage and images are unoptimized in next.config, so next/image
    would add complexity for no benefit. */
-import { useRouter } from 'next/router'
 import cardinalsFallback from '../../images/cardinals.jpg'
 import { useNowPlaying } from '../../lib/useNowPlaying'
 import { useAudio } from '../AudioContext'
 import FitText from './FitText'
 import StreamButton from '../audioplayers/StreamButton'
+import { StickerDeck, StickerTools, useStickerBoard } from './Stickers'
 import { Music } from 'pixelarticons/react/Music.js'
 import { Mic } from 'pixelarticons/react/Mic.js'
 import Disc from './DiscIcon'
 
+// The turntable surface, where stickers go.
+const DECK = { left: '40.5%', top: '12.42%', width: '56.58%', height: '75.34%' }
+
 export default function VinylPlayer() {
   const { song, loading } = useNowPlaying()
   const { isPlaying } = useAudio()
-  const router = useRouter()
-  const goToListen = () => router.push('/listen')
+  const stickers = useStickerBoard()
 
   return (
     <div
-      className="relative w-full cursor-pointer select-none focus:outline-none focus-visible:outline-none"
+      className="relative w-full select-none focus:outline-none focus-visible:outline-none"
       style={{ aspectRatio: '1130 / 596', containerType: 'inline-size' }}
-      role="button"
-      tabIndex={0}
-      aria-label="Go to listen page"
-      onClick={goToListen}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          goToListen()
-        }
-      }}
     >
       {/* Light backdrop behind the turntable photo */}
       <div className="absolute bg-[#d9d9d9]" style={{ left: '0%', top: '12.42%', width: '97.08%', height: '75.34%' }} />
@@ -73,17 +65,20 @@ export default function VinylPlayer() {
               {/* Label hidden for now — felt too busy. Re-enable by uncommenting: */}
               {/* {song.label && <div lang="en" className="hyphens-auto break-words text-left font-courierprime leading-tight text-white" style={{ fontSize: '0.72em' }}>🏷️ {song.label}</div>} */}
             </FitText>
-            <div className="pl-[5.2cqw]">
-              <StreamButton />
-            </div>
           </>
         )}
+        <div className={song ? 'pl-[5.2cqw]' : 'mt-[5%]'}>
+          <StreamButton textClass="text-[min(15px,2.6cqw)]" />
+        </div>
       </div>
 
       {/* Turntable photo layers (static) */}
       <img src="/vinyl-slider.png" alt="" className="pointer-events-none absolute" style={{ left: '30.44%', top: '0%', width: '69.56%', height: '100%' }} />
       <img src="/vinyl-notch.png" alt="" className="pointer-events-none absolute" style={{ left: '42.21%', top: '10.74%', width: '47.96%', height: '68.96%' }} />
       <img src="/vinyl-buttons.png" alt="" className="pointer-events-none absolute" style={{ left: '41.68%', top: '6.21%', width: '56.64%', height: '81.54%' }} />
+
+      {/* Under the record and tonearm, like real ones */}
+      <StickerDeck board={stickers} style={DECK} />
 
       {/* Spinning record + album art label */}
       <div
@@ -102,6 +97,14 @@ export default function VinylPlayer() {
 
       {/* Tonearm sits on top, static */}
       <img src="/vinyl-stick.png" alt="" className="pointer-events-none absolute" style={{ left: '42.83%', top: '8.22%', width: '56.64%', height: '81.38%' }} />
+
+      {/* The sticker box and editor open over the text panel */}
+      <StickerTools
+        board={stickers}
+        deck={DECK}
+        tray={{ left: '1.2%', top: '16.11%', width: '39.07%', height: '68.12%' }}
+        trayAspect={1.15}
+      />
     </div>
   )
 }

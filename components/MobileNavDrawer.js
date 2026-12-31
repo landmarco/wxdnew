@@ -69,6 +69,8 @@ const MobileNavDrawer = () => {
 		let active = false
 
 		const onStart = (event) => {
+			// Things that are dragged sideways themselves (the vinyl player's stickers).
+			if (event.target.closest?.('[data-no-swipe]')) return
 			if (window.innerWidth >= LG_BREAKPOINT) return
 			const touch = event.touches[0]
 			startX = touch.clientX
